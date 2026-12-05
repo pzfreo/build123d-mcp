@@ -12,10 +12,7 @@ def _run(code: str) -> str:
 
 def test_empty_solid_intersection_hint():
     result = _run(
-        "a = Box(1, 1, 1).solid()\n"
-        "b = (Pos(5, 0, 0) * Box(1, 1, 1)).solid()\n"
-        "r = a & b\n"
-        "r.volume\n"
+        "a = Box(1, 1, 1).solid()\nb = (Pos(5, 0, 0) * Box(1, 1, 1)).solid()\nr = a & b\nr.volume\n"
     )
     assert result.startswith("Error: AttributeError: 'NoneType'"), result
     assert "test `if r is None`" in result

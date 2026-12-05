@@ -77,8 +77,7 @@ _HINTS: list[tuple[list[str], str]] = [
     ),
     (
         [r"'bool' object is not callable"],
-        "`is_valid` is a property, not a method: write `shape.is_valid`, not "
-        "`shape.is_valid()`.",
+        "`is_valid` is a property, not a method: write `shape.is_valid`, not `shape.is_valid()`.",
     ),
     (
         [r"None context requested", r"No context.*requested"],
