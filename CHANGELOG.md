@@ -41,6 +41,13 @@
   only). The flags have no effect on stdio. Pinned by
   `tests/test_transport_security_cli.py`; documented in `README.md`.
 
+- `execute()` repair hints for two common agent mistakes (#509, #510, thanks
+  @ksugahar). The "Shape is None" hint now covers `Solid & Solid` and
+  `Solid.intersect(...)` on shapes that do not overlap, which return `None`
+  where `Part & Part` returns an empty shape. A new hint explains that
+  `is_valid` is a property when `shape.is_valid()` raises `'bool' object is
+  not callable`.
+
 ### Fixed
 
 - Warn when an execute variable diverges from its registered geometry; preserve
