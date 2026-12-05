@@ -84,8 +84,12 @@ def test_stop_pool_kills_running_workers_without_waiting():
     time.sleep(0.5)  # let the workers pick up their tasks
     start = time.monotonic()
     mod._stop_pool(executor)
-    for proc in procs:
-        proc.join(timeout=10)
+    # join() returns when the sentinel pipe closes, which can be a hair before the
+    # kernel makes the process reapable, so is_alive() may still read True. Poll
+    # to a deadline instead of asserting straight after join (#511).
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and any(proc.is_alive() for proc in procs):
+        time.sleep(0.02)
     assert time.monotonic() - start < 10
     assert not any(proc.is_alive() for proc in procs)
     # The audit subprocess must be able to exit: a live non-daemon manager thread
