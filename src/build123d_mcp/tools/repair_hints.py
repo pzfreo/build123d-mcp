@@ -70,7 +70,15 @@ _HINTS: list[tuple[list[str], str]] = [
         [r"NoneType.*has no attribute", r"AttributeError.*None"],
         "Shape is None. If you used BuildPart context manager, access the result with "
         "`.part` (e.g. `result = bp.part`). In algebra mode, assign directly: "
-        "`result = Box(10,10,10) - Cylinder(3,12)`.",
+        "`result = Box(10,10,10) - Cylinder(3,12)`. "
+        "An intersection of shapes that do not overlap (`Solid & Solid`, "
+        "`Solid.intersect(...)`) also returns None: test `if r is None`, or use "
+        "`Part & Part`, which returns an empty shape instead.",
+    ),
+    (
+        [r"'bool' object is not callable"],
+        "`is_valid` is a property, not a method: write `shape.is_valid`, not "
+        "`shape.is_valid()`.",
     ),
     (
         [r"None context requested", r"No context.*requested"],
