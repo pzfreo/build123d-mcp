@@ -6,7 +6,7 @@ import json
 
 import pytest
 from build123d import Box, Compound, Cylinder, Pos, Rot, export_step
-from OCP.TopAbs import TopAbs_COMPOUND
+from build123d_mcp.occt.TopAbs import TopAbs_COMPOUND
 from specify_core import api
 
 from build123d_mcp.session import Session

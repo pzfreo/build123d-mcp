@@ -392,9 +392,9 @@ def test_mesh_defects_exact_detects_refined_untriangulated_face(monkeypatch):
     """A face can tessellate at the gate's base deflection but fail when the mesh is
     refined. The refined probe must report that as its own defect class instead of
     relying on the open-edge ladder, which only escalates when the base mesh is open."""
-    import OCP.BRepMesh as brep_mesh
+    import build123d_mcp.occt.BRepMesh as brep_mesh
     from build123d import Box
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp.tools.validate import _mesh_defects_exact
 
@@ -429,9 +429,9 @@ def test_mesh_defects_exact_detects_refined_untriangulated_face(monkeypatch):
 
 
 def test_gate_report_fails_on_refined_untriangulated_face(monkeypatch):
-    import OCP.BRepMesh as brep_mesh
+    import build123d_mcp.occt.BRepMesh as brep_mesh
     from build123d import Box
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp.tools.validate import _gate_report
 
@@ -500,8 +500,8 @@ def test_mesh_defects_exact_detects_vertex_deflection(monkeypatch):
     the real field case (#397 CHANGELOG) this fires correctly: same shape of
     result, ok=True, only the targeted vertex counted."""
     from build123d import Box
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp.tools.validate import _mesh_defects_exact
 
@@ -540,8 +540,8 @@ def test_mesh_defects_exact_open_ladder_catches_vertex_deflection_too(monkeypatc
     open-edge count alone (open=4, the missing face's rim) would not surface it
     either, since the union always proceeds regardless of the guard."""
     from build123d import Box, Shell
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp.tools.validate import _mesh_defects_exact
 
@@ -574,8 +574,8 @@ def test_mesh_defects_exact_counts_multiple_ladder_only_vertices(monkeypatch):
     requires the count to actually be 2, not 1 — proving the fix now unions by
     each vertex's own world-space position rather than OR-ing a flag."""
     from build123d import Box, Shell
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp.tools.validate import _mesh_defects_exact
 
@@ -604,8 +604,8 @@ def test_mesh_defects_exact_no_double_count_when_base_and_ladder_agree(monkeypat
     enough to be caught by both the base pass and the (forced-to-run) ladder,
     the union-by-world-position must dedupe it to 1, not double-count it to 2."""
     from build123d import Box, Shell
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp.tools.validate import _mesh_defects_exact
 
@@ -630,8 +630,8 @@ def test_mesh_defects_exact_no_double_count_when_base_and_ladder_agree(monkeypat
 def test_mesh_defects_exact_can_return_evidence_without_refined_probe(monkeypatch):
     """Locator mode keeps vertex evidence but does not pay for the separate /4 probe."""
     from build123d import Box
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     import build123d_mcp.tools.validate as validate_module
 

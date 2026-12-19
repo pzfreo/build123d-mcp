@@ -41,7 +41,9 @@ def _axis_index(axis: str) -> int:
 def _triangles(shape, tolerance: float):
     if not math.isfinite(tolerance) or tolerance <= 0:
         raise ValueError("tolerance must be a positive finite number")
-    verts, tris = shape.tessellate(tolerance)
+    from build123d_mcp._ocp_compat import tessellate
+
+    verts, tris = tessellate(shape, tolerance)
     if len(tris) > _MAX_TRIANGLES:
         raise ValueError(
             f"mesh has {len(tris)} triangles (limit {_MAX_TRIANGLES}); "

@@ -12,10 +12,10 @@ from build123d_mcp.tools.measure import _resolve_shape
 def _solid_from_occt(shape):
     """Reject mixed defeaturing results instead of silently taking one solid."""
     from build123d import Solid
-    from OCP.TopAbs import TopAbs_COMPOUND, TopAbs_SOLID
-    from OCP.TopoDS import TopoDS_Iterator
 
     from build123d_mcp._ocp_compat import to_solid
+    from build123d_mcp.occt.TopAbs import TopAbs_COMPOUND, TopAbs_SOLID
+    from build123d_mcp.occt.TopoDS import TopoDS_Iterator
 
     if shape.ShapeType() == TopAbs_SOLID:
         return Solid(to_solid(shape))
@@ -154,7 +154,7 @@ def edit_feature(
         if diameter > record["diameter"]:
             base = source
         else:
-            from OCP.BRepAlgoAPI import BRepAlgoAPI_Defeaturing
+            from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Defeaturing
 
             remover = BRepAlgoAPI_Defeaturing()
             remover.SetShape(source.wrapped)

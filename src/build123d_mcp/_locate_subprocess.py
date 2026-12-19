@@ -98,15 +98,14 @@ def _near_tangent_circle_pairs(circles: list[dict], tolerance_mm: float = 0.05) 
 
 def _face_geometry_diagnostics(face) -> dict:
     """Compact generic evidence for repairing one malformed/fragile face."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
-    from OCP.BRepGProp import BRepGProp
-    from OCP.BRepTools import BRepTools
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
-
     from build123d_mcp._ocp_compat import to_edge, to_face
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.BRepTools import BRepTools
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_EDGE
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     typed_face = to_face(face)
     details: dict = {
@@ -186,14 +185,13 @@ def _face_geometry_diagnostics(face) -> dict:
 
 def _brep_invalid_faces(solid) -> list:
     """BRepCheck-invalid faces, each with face index, center, surface type, status."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepCheck import BRepCheck_Analyzer
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-
     from build123d_mcp._ocp_compat import to_face
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
+    from build123d_mcp.occt.BRepCheck import BRepCheck_Analyzer
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_FACE
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     a = BRepCheck_Analyzer(solid)
     out = []
@@ -231,16 +229,15 @@ def _brep_invalid_faces(solid) -> list:
 
 def _brep_edge_defects(solid) -> list:
     """Open (1-face) and non-manifold (>2-face) B-rep edges, with edge midpoint."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-    from OCP.TopExp import TopExp
-
     from build123d_mcp._ocp_compat import (
         IndexedDataMapOfShapeListOfShape,
         to_edge,
     )
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_EDGE, TopAbs_FACE
+    from build123d_mcp.occt.TopExp import TopExp
 
     m = IndexedDataMapOfShapeListOfShape()
     TopExp.MapShapesAndAncestors_s(solid, TopAbs_EDGE, TopAbs_FACE, m)
@@ -284,7 +281,9 @@ def _weld(shape, deadline: float | None = None) -> tuple[list, dict]:
     if diag <= 0:
         return [], {}
     _require_mesh_budget(deadline, "the welded-mesh locator")
-    verts, tris = shape.tessellate(max(diag * 1e-3, 1e-4))
+    from build123d_mcp._ocp_compat import tessellate
+
+    verts, tris = tessellate(shape, max(diag * 1e-3, 1e-4))
     if not verts or not tris:
         return [], {}
     q = diag * 1e-5
@@ -459,19 +458,18 @@ def _mesh_vertex_deflection_defects(shape, deadline: float | None = None) -> lis
 
 def _mesh_untriangulated_faces(shape, deadline: float | None = None) -> list:
     """Faces missing triangulation at the gate's base deflection, with coordinates."""
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.BRepTools import BRepTools
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-
     from build123d_mcp._ocp_compat import (
         IndexedMapOfShape,
         to_face,
     )
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.BRepMesh import BRepMesh_IncrementalMesh
+    from build123d_mcp.occt.BRepTools import BRepTools
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_FACE
+    from build123d_mcp.occt.TopExp import TopExp
+    from build123d_mcp.occt.TopLoc import TopLoc_Location
 
     occ = shape.wrapped
     bb = shape.bounding_box()
@@ -516,19 +514,18 @@ def _mesh_refined_untriangulated_faces(shape, deadline: float | None = None) -> 
     defect is simply that OCC cannot provide a per-face triangulation at the finer
     tolerance a downstream consumer may request.
     """
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepGProp import BRepGProp
-    from OCP.BRepMesh import BRepMesh_IncrementalMesh
-    from OCP.BRepTools import BRepTools
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-
     from build123d_mcp._ocp_compat import (
         IndexedMapOfShape,
         to_face,
     )
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.BRepMesh import BRepMesh_IncrementalMesh
+    from build123d_mcp.occt.BRepTools import BRepTools
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_FACE
+    from build123d_mcp.occt.TopExp import TopExp
+    from build123d_mcp.occt.TopLoc import TopLoc_Location
     from build123d_mcp.tools.validate import (
         _REFINED_UNTRIANGULATED_FACTOR,
         _REFINED_UNTRIANGULATED_MAX_TRIS,

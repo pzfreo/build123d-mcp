@@ -280,15 +280,15 @@ def _caller_geometry(value, placement):
 def _instance_geometry(data: bytes):
     """Read one STEP instance in memory, retaining its product-to-caller frame."""
     from build123d import Compound, Location
-    from OCP.IFSelect import IFSelect_RetDone
-    from OCP.STEPCAFControl import STEPCAFControl_Reader
-    from OCP.TCollection import TCollection_ExtendedString
-    from OCP.TDF import TDF_Label
-    from OCP.TDocStd import TDocStd_Document
-    from OCP.TopLoc import TopLoc_Location
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
 
     from build123d_mcp._ocp_compat import LabelSequence
+    from build123d_mcp.occt.IFSelect import IFSelect_RetDone
+    from build123d_mcp.occt.STEPCAFControl import STEPCAFControl_Reader
+    from build123d_mcp.occt.TCollection import TCollection_ExtendedString
+    from build123d_mcp.occt.TDF import TDF_Label
+    from build123d_mcp.occt.TDocStd import TDocStd_Document
+    from build123d_mcp.occt.TopLoc import TopLoc_Location
+    from build123d_mcp.occt.XCAFDoc import XCAFDoc_DocumentTool
 
     doc = TDocStd_Document(TCollection_ExtendedString("XCAF"))
     reader = STEPCAFControl_Reader()

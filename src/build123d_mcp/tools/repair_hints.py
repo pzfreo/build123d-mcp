@@ -72,7 +72,7 @@ _HINTS: list[tuple[list[str], str]] = [
         "`.part` (e.g. `result = bp.part`). In algebra mode, assign directly: "
         "`result = Box(10,10,10) - Cylinder(3,12)`. "
         "An intersection of shapes that do not overlap (`Solid & Solid`, "
-        "`Solid.intersect(...)`) also returns None: test `if r is None`, or use "
+        "`Solid.intersect(...)`) returns None before build123d 0.14: test `if r is None`, or use "
         "`Part & Part`, which returns an empty shape instead.",
     ),
     (
@@ -124,6 +124,12 @@ _HINTS: list[tuple[list[str], str]] = [
         "server can run with --no-sandbox / BUILD123D_NO_SANDBOX=1 to lift all sandbox layers.",
     ),
     (
+        [r"No module named 'OCP'"],
+        "build123d 0.15+ replaced OCP with nanocct: import from `nanocct.` instead of "
+        "`OCP.` (e.g. `from nanocct.BRep import BRep_Tool`). Downcasts are "
+        "`from nanocct import TopoDS` then `TopoDS.Face(shape)`.",
+    ),
+    (
         [
             r"ImportError",
             r"Import of .* is not allowed",
@@ -132,7 +138,8 @@ _HINTS: list[tuple[list[str], str]] = [
         ],
         "Import blocked. Allowed modules include: build123d, bd_warehouse, math, numpy, "
         "json, re, collections, itertools, functools, copy, typing, dataclasses, enum, "
-        "and most OCP geometry sub-modules (OCP.gp, OCP.BRepGProp, OCP.TopExp, etc.). "
+        "and most OCP geometry sub-modules (OCP.gp, OCP.BRepGProp, OCP.TopExp, etc.; "
+        "`nanocct.` instead of `OCP.` on build123d 0.15+). "
         "Blocked: os, sys, pathlib, subprocess, socket (file/network/shell access). "
         "Pure-Python packages on sys.path whose imports stay within the allowed list "
         "above are permitted automatically — no config needed. "

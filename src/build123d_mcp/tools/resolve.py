@@ -64,7 +64,7 @@ def _axis_of(face):
         return _xyz(axis.position), _xyz(axis.direction)
 
     try:
-        from OCP.BRepAdaptor import BRepAdaptor_Surface
+        from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
 
         adaptor = BRepAdaptor_Surface(face.wrapped)
         surface = {

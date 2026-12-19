@@ -19,7 +19,7 @@ from build123d_mcp.tools.render import _tessellate_shapes_bounded
 
 def test_face_tessellation_skips_missing_face_and_keeps_healthy_mesh(monkeypatch):
     """#425: one missing OCC triangulation must not trigger None.NbNodes."""
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp._tessellate_subprocess import tessellate_shape_faces
 
@@ -58,7 +58,7 @@ def test_face_tessellation_preserves_imported_stl_mesh(tmp_path):
 
 
 def test_face_tessellation_rejects_empty_triangulations(monkeypatch):
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp.tools.render import _tessellate_in_process
 
@@ -84,7 +84,7 @@ def test_face_tessellation_rejects_empty_triangulations(monkeypatch):
 
 
 def test_in_process_tessellation_reports_partial_render(monkeypatch):
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp.tools.render import _tessellate_in_process
 
@@ -106,7 +106,7 @@ def test_in_process_tessellation_reports_partial_render(monkeypatch):
 
 
 def test_in_process_tessellation_reports_all_faces_missing(monkeypatch):
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp.tools.render import _tessellate_in_process
 

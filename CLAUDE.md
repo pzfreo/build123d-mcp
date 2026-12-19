@@ -58,6 +58,14 @@ tools/export.py    — STEP/STL export; path traversal blocked
    smoke inventory, `SESSION_STATEFUL_TOOLS`, or the reasoned allowlist) —
    `test_every_dispatch_op_is_classified` fails until you do.
 
+## Open CASCADE bindings
+
+build123d <= 0.14 uses `OCP`; 0.15+ uses `nanocct`, and both are supported.
+Import through `build123d_mcp.occt` (`from build123d_mcp.occt.BRep import BRep_Tool`),
+never a binding directly. Names or signatures that differ live in `_ocp_compat.py`.
+`ci/build123d-next.txt` holds the overrides for testing 0.15 while the published
+cap is `<0.14`.
+
 ## Session model
 
 - **Namespace persists** across `execute()` calls — imports and variables accumulate.

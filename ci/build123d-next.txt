@@ -1,0 +1,9 @@
+# Overrides for testing build123d 0.15 (nanocct) ahead of releases it depends on.
+# pyproject.toml caps build123d at <0.14 until bd_warehouse publishes a release
+# that allows newer versions; these lift that cap for CI only. Drop this file and
+# raise the cap once bd_warehouse, augura and build123d-drafting-helpers have
+# released.
+build123d==0.15.0
+bd_warehouse @ git+https://github.com/gumyr/bd_warehouse@27da3e2a1c9377f7731a4931f0e45a2f0751b9ed
+augura @ git+https://github.com/pzfreo/augura@fd41838fac6c45d1eaf7896c54b771ebe022494f
+build123d-drafting-helpers @ git+https://github.com/pzfreo/build123d-drafting-helpers@a4c4dcbd580825b0a8ce3af4cca9ceb60abc1cb9

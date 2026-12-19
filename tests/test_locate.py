@@ -114,8 +114,8 @@ def test_mesh_vertex_deflection_defect_with_coordinates(monkeypatch):
     (which runs in a subprocess a test-time monkeypatch can't reach), the same way
     test_validate.py's _mesh_defects_exact tests already do for the gate."""
     from build123d import Box
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp._locate_subprocess import _mesh_vertex_deflection_defects
 
@@ -147,8 +147,8 @@ def test_mesh_vertex_deflection_locator_uses_gate_ladder(monkeypatch):
     locator returns nothing while the gate and this locator must both report it.
     """
     from build123d import Box, Shell
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp._locate_subprocess import _mesh_vertex_deflection_defects
     from build123d_mcp.tools.validate import _mesh_defects_exact
@@ -185,8 +185,8 @@ def test_mesh_vertex_deflection_locator_reports_the_coarsest_failing_rung(monkey
     defect the gate actually fails on.
     """
     from build123d import Box, Shell
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp._locate_subprocess import _mesh_vertex_deflection_defects
 
@@ -212,8 +212,8 @@ def test_mesh_vertex_deflection_locator_reports_the_coarsest_failing_rung(monkey
 def test_mesh_vertex_deflection_locator_stops_at_first_closed_rung(monkeypatch):
     """A clean base rung must not expose a defect that exists only below base."""
     from build123d import Box
-    from OCP.BRep import BRep_Tool
-    from OCP.gp import gp_Pnt
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.gp import gp_Pnt
 
     from build123d_mcp._locate_subprocess import _mesh_vertex_deflection_defects
 
@@ -286,7 +286,7 @@ def test_expired_deadline_does_not_start_locator_mesh(monkeypatch):
 def test_expired_deadline_does_not_start_refined_probe(monkeypatch):
     import time
 
-    import OCP.BRepMesh as brep_mesh
+    import build123d_mcp.occt.BRepMesh as brep_mesh
     from build123d import Box
 
     from build123d_mcp._locate_subprocess import _mesh_refined_untriangulated_faces
@@ -320,7 +320,7 @@ def test_locate_passes_its_own_budget_to_the_subprocess(session, monkeypatch):
 def test_base_untriangulated_face_has_coordinates_without_weld_crash(monkeypatch):
     """A face missing at the base mesh tolerance is the defect, not locator_error."""
     from build123d import Box
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp._locate_subprocess import collect_defects
 
@@ -346,9 +346,9 @@ def test_base_untriangulated_face_has_coordinates_without_weld_crash(monkeypatch
 def test_refined_untriangulated_face_with_coordinates(monkeypatch):
     """The locator should point at a face that only disappears during the refined
     triangulation probe, matching the gate's `refined_untriangulated_faces` count."""
-    import OCP.BRepMesh as brep_mesh
+    import build123d_mcp.occt.BRepMesh as brep_mesh
     from build123d import Box
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp._locate_subprocess import _mesh_refined_untriangulated_faces
 
@@ -384,9 +384,9 @@ def test_refined_untriangulated_locator_ignores_base_missing_face(monkeypatch):
     """A face that is already missing at the base gate deflection is not a
     refined-only defect; the locator should leave that class to the gate's base
     `untriangulated_faces` report instead of emitting a misleading repair hint."""
-    import OCP.BRepMesh as brep_mesh
+    import build123d_mcp.occt.BRepMesh as brep_mesh
     from build123d import Box
-    from OCP.BRep import BRep_Tool
+    from build123d_mcp.occt.BRep import BRep_Tool
 
     from build123d_mcp._locate_subprocess import _mesh_refined_untriangulated_faces
 
@@ -462,9 +462,9 @@ def test_locate_mesh_nonmanifold_vertex(session):
 def _open_shell_solid():
     """A box missing one face — an open (non-watertight) solid with 4 open edges."""
     from build123d import Box, Solid
-    from OCP.BRep import BRep_Builder
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-    from OCP.TopoDS import TopoDS_Shell
+    from build123d_mcp.occt.BRep import BRep_Builder
+    from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from build123d_mcp.occt.TopoDS import TopoDS_Shell
 
     b = BRep_Builder()
     shell = TopoDS_Shell()

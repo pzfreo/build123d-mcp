@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from build123d_mcp.occt import BINDING
 from build123d_mcp.session import Session
 from build123d_mcp.tools.execute import execute_code
 from build123d_mcp.tools.measure import measure
@@ -81,8 +82,12 @@ def test_no_solid_reports_no_betti(session):
 
 
 def test_open_solid_reports_solids_but_no_counts(session):
+    # Built through OCC directly: build123d 0.15 refuses Solid(open_shell).
     execute_code(
-        session, "result = Solid(Shell(Box(10, 10, 10).faces().filter_by(Axis.Z, reverse=True)))"
+        session,
+        f"from {BINDING}.BRepBuilderAPI import BRepBuilderAPI_MakeSolid\n"
+        "shell = Shell(Box(10, 10, 10).faces().filter_by(Axis.Z, reverse=True))\n"
+        "result = Solid(BRepBuilderAPI_MakeSolid(shell.wrapped).Solid())",
     )
     topo = json.loads(measure(session))["topology"]
     assert topo["solids"] == 1

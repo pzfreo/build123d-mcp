@@ -21,6 +21,10 @@ canonical source file is available.
 
 ---
 
+> **build123d 0.15+** ships `nanocct` instead of `OCP`. Where an example below says
+> `from OCP.X import ...`, write `from nanocct.X import ...`; `version()` shows which
+> build123d you have.
+
 ## Step 0 — Start the session
 
 1. `reset()`, then `execute("from build123d import *")`.
