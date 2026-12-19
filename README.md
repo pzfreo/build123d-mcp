@@ -178,6 +178,25 @@ The useful loop is:
 If something goes wrong, ask the assistant to inspect `last_error`, repair the
 script, and try the next smaller step.
 
+### Optional check of the exported STL
+
+For the mounting plate above, center the plate in XY and place vertical
+holes at (−20, 0) and (20, 0) mm. A valid solid can still have the wrong
+hole spacing. After `validate()` and `export()`, you can check the saved STL
+against the [example dimensions](https://github.com/alphadl/mesh-repair-mcp/blob/v0.3.0/examples/cad/plate.json).
+
+With [uv](https://docs.astral.sh/uv/) in a terminal, generate the reference
+files in a new directory, then replace `plate.stl` with your own export path.
+
+```sh
+uvx --from mesh-repair-mcp==0.3.0 mesh-repair cad-demo --out plate-check
+uvx --from mesh-repair-mcp==0.3.0 mesh-repair check plate.stl --contract plate-check/plate.json --json
+```
+
+Move the right hole to X = 20.5 mm and export again. The measured spacing
+in `checks.holes.measured_spacing` becomes 40.5 mm. The command exits with
+code 1 because the drawing allows only 0.05 mm of error.
+
 ### Editing an imported part
 
 `import_cad_file("input.step", "part")` binds the exact imported object as `part`
