@@ -38,7 +38,8 @@ def _vector(value):
 
 def _copy_selection(shape, faces):
     from build123d import Compound, Face
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+    from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_Copy
 
     if len(shape.solids()) != 1:
         raise ValueError("expected exactly one input Solid")
@@ -55,8 +56,9 @@ def _copy_selection(shape, faces):
 
 def _solid_from_shells(raw, shell_count):
     from build123d import Compound, Solid
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
-    from OCP.ShapeFix import ShapeFix_Solid
+
+    from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_MakeSolid
+    from build123d_mcp.occt.ShapeFix import ShapeFix_Solid
 
     shells = Compound(raw).shells()
     if len(shells) != shell_count:
@@ -71,8 +73,7 @@ def _solid_from_shells(raw, shell_count):
 
 
 def _finish(result, original, *, extra_faces=0):
-    from OCP.BOPAlgo import BOPAlgo_CheckerSI
-
+    from build123d_mcp.occt.BOPAlgo import BOPAlgo_CheckerSI
     from build123d_mcp.tools.validate import _validate_gate
 
     if len(result.faces()) != len(original.faces()) + extra_faces:
@@ -100,13 +101,15 @@ def _finish(result, original, *, extra_faces=0):
 def _invariant_support(face, vector, tol):
     """Can this unchanged support contain a rigidly translated boundary?"""
     from build123d import GeomType, Vector
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    from build123d_mcp._ocp_compat import xyz
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
 
     surface = BRepAdaptor_Surface(face.wrapped)
     if face.geom_type == GeomType.PLANE:
         return abs(vector.dot(face.normal_at())) <= tol
     if face.geom_type == GeomType.CYLINDER:
-        axis = Vector(surface.Cylinder().Axis().Direction().Coord())
+        axis = Vector(xyz(surface.Cylinder().Axis().Direction()))
         return vector.cross(axis).length <= tol
     if face.geom_type not in {GeomType.CONE, GeomType.SPHERE, GeomType.TORUS}:
         raise ValueError(f"non-analytic neighbour {face.geom_type.name} cannot be extended")
@@ -145,18 +148,18 @@ def translate_faces(shape, faces, vector):
     call show(edited, "part") only after accepting the edit.
     """
     from build123d import Compound, Edge, Face, GeomType, Vector
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepBuilderAPI import (
+
+    from build123d_mcp._ocp_compat import to_edge, to_face, to_wire
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepBuilderAPI import (
         BRepBuilderAPI_MakeFace,
         BRepBuilderAPI_Sewing,
         BRepBuilderAPI_Transform,
     )
-    from OCP.BRepTools import BRepTools_ReShape
-    from OCP.gp import gp_Trsf
-    from OCP.ShapeFix import ShapeFix_Face
-    from OCP.TopAbs import TopAbs_FORWARD
-
-    from build123d_mcp._ocp_compat import to_edge, to_face, to_wire
+    from build123d_mcp.occt.BRepTools import BRepTools_ReShape
+    from build123d_mcp.occt.gp import gp_Trsf
+    from build123d_mcp.occt.ShapeFix import ShapeFix_Face
+    from build123d_mcp.occt.TopAbs import TopAbs_FORWARD
 
     try:
         vector = _vector(vector)
@@ -246,7 +249,9 @@ def translate_faces(shape, faces, vector):
 def _same_support(a, b, tol=1e-6):
     """Compare analytic support geometry, independently of trim and UV frame."""
     from build123d import Vector
-    from OCP.GeomAbs import (
+
+    from build123d_mcp._ocp_compat import xyz
+    from build123d_mcp.occt.GeomAbs import (
         GeomAbs_Cone,
         GeomAbs_Cylinder,
         GeomAbs_Plane,
@@ -267,10 +272,10 @@ def _same_support(a, b, tol=1e-6):
     if kind not in names:
         raise ValueError("non-analytic offset support cannot be extended")
     x, y = getattr(a, names[kind])(), getattr(b, names[kind])()
-    p, q = Vector(x.Location().Coord()), Vector(y.Location().Coord())
+    p, q = Vector(xyz(x.Location())), Vector(xyz(y.Location()))
     u, v = (
-        Vector(x.Position().Axis().Direction().Coord()),
-        Vector(y.Position().Axis().Direction().Coord()),
+        Vector(xyz(x.Position().Axis().Direction())),
+        Vector(xyz(y.Position().Axis().Direction())),
     )
     parallel = u.cross(v).length <= 1e-7
     if kind == GeomAbs_Plane:
@@ -280,7 +285,7 @@ def _same_support(a, b, tol=1e-6):
     if kind == GeomAbs_Cone:
         return (
             parallel
-            and (Vector(x.Apex().Coord()) - Vector(y.Apex().Coord())).length <= tol
+            and (Vector(xyz(x.Apex())) - Vector(xyz(y.Apex()))).length <= tol
             and abs(x.SemiAngle() - y.SemiAngle()) <= 1e-7
         )
     if kind == GeomAbs_Sphere:
@@ -310,12 +315,14 @@ def offset_faces(shape, faces, distance):
     protected features before show(edited, "part").
     """
     from build123d import GeomType
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepOffset import BRepOffset, BRepOffset_Good, BRepOffset_MakeOffset, BRepOffset_Skin
-    from OCP.GeomAbs import GeomAbs_Intersection
-    from OCP.GeomAdaptor import GeomAdaptor_Surface
-    from OCP.TopAbs import TopAbs_REVERSED
+
+    from build123d_mcp._ocp_compat import offset_surface
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
+    from build123d_mcp.occt.BRepOffset import BRepOffset_MakeOffset, BRepOffset_Skin
+    from build123d_mcp.occt.GeomAbs import GeomAbs_Intersection
+    from build123d_mcp.occt.GeomAdaptor import GeomAdaptor_Surface
+    from build123d_mcp.occt.TopAbs import TopAbs_REVERSED
 
     try:
         if not isinstance(distance, (int, float)) or not math.isfinite(distance):
@@ -358,7 +365,7 @@ def offset_faces(shape, faces, distance):
                         raise ValueError(
                             "topology change: offset collapses or inverts the torus minor radius"
                         )
-                surface = BRepOffset.Surface_s(surface, signed, BRepOffset_Good)
+                surface = offset_surface(surface, signed)
             expected.append(GeomAdaptor_Surface(surface))
         offset.MakeOffsetShape()
         if not offset.IsDone():
@@ -403,9 +410,11 @@ def split_face_chord(shape, face, p0, p1):
         show(repaired, "repaired")
     """
     from build123d import Edge, Solid, Vertex
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
-    from OCP.BRepExtrema import BRepExtrema_DistShapeShape
-    from OCP.BRepFeat import BRepFeat_SplitShape
+
+    from build123d_mcp._ocp_compat import xyz
+    from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Common
+    from build123d_mcp.occt.BRepExtrema import BRepExtrema_DistShapeShape
+    from build123d_mcp.occt.BRepFeat import BRepFeat_SplitShape
 
     try:
         source, (face,) = _copy_selection(shape, [face])
@@ -416,7 +425,7 @@ def split_face_chord(shape, face, p0, p1):
             probe = BRepExtrema_DistShapeShape(Vertex(*point).wrapped, face.wrapped)
             if not probe.IsDone() or probe.Value() > tol:
                 raise ValueError("endpoint is not on the selected face (tolerance 1e-7 mm)")
-            snapped.append(_vector(probe.PointOnShape2(1).Coord()))
+            snapped.append(_vector(xyz(probe.PointOnShape2(1))))
             if min(Vertex(*point).distance_to(e) for e in face.edges()) > tol:
                 raise ValueError("chord endpoints must lie on the face boundary")
         if (snapped[1] - snapped[0]).length <= tol:

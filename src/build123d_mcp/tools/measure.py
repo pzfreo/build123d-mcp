@@ -47,8 +47,8 @@ def _resolve_shape(session, object_name: str):
 
 
 def _center_of_mass(shape) -> dict:
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GProp import GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, props)
@@ -62,7 +62,7 @@ _SURFACE_NAMES = None
 def _get_surface_names():
     global _SURFACE_NAMES
     if _SURFACE_NAMES is None:
-        from OCP.GeomAbs import (
+        from build123d_mcp.occt.GeomAbs import (
             GeomAbs_BSplineSurface,
             GeomAbs_Cone,
             GeomAbs_Cylinder,
@@ -83,14 +83,18 @@ def _get_surface_names():
 
 
 def _face_inventory(shape) -> list:
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Sphere, GeomAbs_Torus
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_FACE
-    from OCP.TopExp import TopExp_Explorer
-
     from build123d_mcp._ocp_compat import to_face
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GeomAbs import (
+        GeomAbs_Cone,
+        GeomAbs_Cylinder,
+        GeomAbs_Sphere,
+        GeomAbs_Torus,
+    )
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_FACE
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     surface_names = _get_surface_names()
     explorer = TopExp_Explorer(shape.wrapped, TopAbs_FACE)
@@ -178,8 +182,8 @@ def _condense_inventory(faces: list) -> list:
 
 
 def _inertia(shape) -> dict:
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GProp import GProp_GProps
 
     props = GProp_GProps()
     BRepGProp.VolumeProperties_s(shape.wrapped, props)
@@ -223,17 +227,16 @@ def _section_area(plane, wires) -> tuple[float, bool]:
     measurement, which is the failure #454 was about. The caller flags those
     slices instead of letting them pass silently.
     """
-    from OCP.Bnd import Bnd_Box
-    from OCP.BRep import BRep_Tool
-    from OCP.BRepBndLib import BRepBndLib
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-    from OCP.BRepClass import BRepClass_FaceClassifier
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    from OCP.TopAbs import TopAbs_IN, TopAbs_VERTEX
-    from OCP.TopExp import TopExp_Explorer
-
     from build123d_mcp._ocp_compat import to_vertex, to_wire
+    from build123d_mcp.occt.Bnd import Bnd_Box
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.BRepBndLib import BRepBndLib
+    from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+    from build123d_mcp.occt.BRepClass import BRepClass_FaceClassifier
+    from build123d_mcp.occt.BRepGProp import BRepGProp
+    from build123d_mcp.occt.GProp import GProp_GProps
+    from build123d_mcp.occt.TopAbs import TopAbs_IN, TopAbs_VERTEX
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     loops = []
     for j in range(1, wires.Length() + 1):
@@ -293,13 +296,11 @@ def _section_area(plane, wires) -> tuple[float, bool]:
 
 
 def _cross_sections(shape, axis: str = "Z", num_slices: int = 10) -> list:
-    from OCP.BRepAlgoAPI import BRepAlgoAPI_Section
-    from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
-    from OCP.ShapeAnalysis import ShapeAnalysis_FreeBounds
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
-
-    from build123d_mcp._ocp_compat import HSequenceOfShape
+    from build123d_mcp._ocp_compat import HSequenceOfShape, connect_edges_to_wires
+    from build123d_mcp.occt.BRepAlgoAPI import BRepAlgoAPI_Section
+    from build123d_mcp.occt.gp import gp_Dir, gp_Pln, gp_Pnt
+    from build123d_mcp.occt.TopAbs import TopAbs_EDGE
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     axis = axis.upper()
     bb = shape.bounding_box()
@@ -337,8 +338,7 @@ def _cross_sections(shape, axis: str = "Z", num_slices: int = 10) -> list:
             edges.Append(exp.Current())
             exp.Next()
 
-        wires = HSequenceOfShape()
-        ShapeAnalysis_FreeBounds.ConnectEdgesToWires_s(edges, 1e-7, False, wires)
+        wires = connect_edges_to_wires(edges, 1e-7)
 
         area, resolved = _section_area(plane, wires)
         record = {"position": round(pos, 4), "area": round(area, 4)}
@@ -379,11 +379,16 @@ def _betti(shape) -> dict:
     Never raises; measure() must not fail because of this block.
     """
     try:
-        from OCP.BRep import BRep_Tool
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_SHELL, TopAbs_VERTEX, TopAbs_WIRE
-        from OCP.TopExp import TopExp
-
         from build123d_mcp._ocp_compat import IndexedMapOfShape, to_edge, to_shell
+        from build123d_mcp.occt.BRep import BRep_Tool
+        from build123d_mcp.occt.TopAbs import (
+            TopAbs_EDGE,
+            TopAbs_FACE,
+            TopAbs_SHELL,
+            TopAbs_VERTEX,
+            TopAbs_WIRE,
+        )
+        from build123d_mcp.occt.TopExp import TopExp
 
         def index(occ, kind):
             found = IndexedMapOfShape()

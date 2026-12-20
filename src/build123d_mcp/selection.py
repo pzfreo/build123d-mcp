@@ -5,7 +5,9 @@ import math
 
 def _descriptor(face):
     from build123d import CenterOf
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
+
+    from build123d_mcp._ocp_compat import xyz
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
 
     surface = BRepAdaptor_Surface(face.wrapped)
     kind = face.geom_type.name.lower()
@@ -14,8 +16,8 @@ def _descriptor(face):
         row["direction"] = tuple(face.normal_at())
     elif kind in {"cylinder", "cone", "sphere", "torus"}:
         analytic = getattr(surface, kind.capitalize())()
-        row["direction"] = analytic.Position().Axis().Direction().Coord()
-        row["origin"] = analytic.Location().Coord()
+        row["direction"] = xyz(analytic.Position().Axis().Direction())
+        row["origin"] = xyz(analytic.Location())
         if kind in {"cylinder", "sphere"}:
             row["radius"] = analytic.Radius()
         elif kind == "cone":

@@ -223,10 +223,9 @@ def _edge_face_adjacency(occ, fmap, emap):
     """
     from collections import defaultdict
 
-    from OCP.TopAbs import TopAbs_EDGE
-    from OCP.TopExp import TopExp_Explorer
-
     from build123d_mcp._ocp_compat import to_face
+    from build123d_mcp.occt.TopAbs import TopAbs_EDGE
+    from build123d_mcp.occt.TopExp import TopExp_Explorer
 
     adj: dict = defaultdict(list)
     for fi in range(1, fmap.Size() + 1):
@@ -377,7 +376,7 @@ def _gate_report(
     a large shape's ``validate()``) is the authority. ``mesh_override`` feeds that exact
     result in; an ``ok=False`` override (or a huge in-worker shape) reports ``"skipped"``.
     """
-    from OCP.BRepCheck import BRepCheck_Analyzer
+    from build123d_mcp.occt.BRepCheck import BRepCheck_Analyzer
 
     try:
         n_solids = len(shape.solids())
@@ -684,14 +683,13 @@ def _edge_defects(shape) -> tuple[int, int, bool]:
     of free annotation edges). Only a one-face edge is a genuine open boundary.
     """
     try:
-        from OCP.BRep import BRep_Tool
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE
-        from OCP.TopExp import TopExp
-
         from build123d_mcp._ocp_compat import (
             IndexedDataMapOfShapeListOfShape,
             to_edge,
         )
+        from build123d_mcp.occt.BRep import BRep_Tool
+        from build123d_mcp.occt.TopAbs import TopAbs_EDGE, TopAbs_FACE
+        from build123d_mcp.occt.TopExp import TopExp
 
         m = IndexedDataMapOfShapeListOfShape()
         TopExp.MapShapesAndAncestors_s(shape.wrapped, TopAbs_EDGE, TopAbs_FACE, m)
@@ -744,7 +742,9 @@ def _mesh_defects(shape, deadline: float | None = None) -> tuple[int, bool]:
         diag = math.dist((bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z))
         if diag <= 0:
             return 0, False
-        verts, tris = shape.tessellate(max(diag * 1e-3, 1e-4))
+        from build123d_mcp._ocp_compat import tessellate
+
+        verts, tris = tessellate(shape, max(diag * 1e-3, 1e-4))
         if not verts or not tris:
             return 0, False
 
@@ -856,12 +856,6 @@ def _mesh_defects_exact(
         from collections import defaultdict
 
         import numpy as np
-        from OCP.BRep import BRep_Tool
-        from OCP.BRepMesh import BRepMesh_IncrementalMesh
-        from OCP.BRepTools import BRepTools
-        from OCP.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_REVERSED, TopAbs_VERTEX
-        from OCP.TopExp import TopExp, TopExp_Explorer
-        from OCP.TopLoc import TopLoc_Location
 
         from build123d_mcp._ocp_compat import (
             IndexedMapOfShape,
@@ -869,6 +863,17 @@ def _mesh_defects_exact(
             to_face,
             to_vertex,
         )
+        from build123d_mcp.occt.BRep import BRep_Tool
+        from build123d_mcp.occt.BRepMesh import BRepMesh_IncrementalMesh
+        from build123d_mcp.occt.BRepTools import BRepTools
+        from build123d_mcp.occt.TopAbs import (
+            TopAbs_EDGE,
+            TopAbs_FACE,
+            TopAbs_REVERSED,
+            TopAbs_VERTEX,
+        )
+        from build123d_mcp.occt.TopExp import TopExp, TopExp_Explorer
+        from build123d_mcp.occt.TopLoc import TopLoc_Location
 
         bb = shape.bounding_box()
         diag = math.dist((bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z))

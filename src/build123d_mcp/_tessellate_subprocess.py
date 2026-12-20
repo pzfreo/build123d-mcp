@@ -1,8 +1,8 @@
 """Out-of-process tessellation worker for render_view (see tools/render.py).
 
 Run as ``python -m build123d_mcp._tessellate_subprocess <manifest.json> <out.pkl>
-<linear_deflection> <angular_deflection>``. The manifest is ``[{"name","step"}]``;
-each STEP is imported and tessellated, and the result ``{name: (verts, tris)}``
+<linear_deflection> <angular_deflection>``. The manifest is ``[{"name","brep"}]``;
+each BREP is imported and tessellated, and the result ``{name: (verts, tris)}``
 is pickled to ``out.pkl``.
 
 Why a separate program (not ``multiprocessing``): the worker runs as a daemon,
@@ -20,15 +20,14 @@ import sys
 
 def tessellate_shape_faces(shape, lin: float, ang: float) -> tuple[list, list, list[int]]:
     """Tessellate a B-rep face-by-face, skipping faces OCC could not mesh."""
-    from OCP.BRep import BRep_Tool
-    from OCP.TopAbs import TopAbs_FACE, TopAbs_REVERSED
-    from OCP.TopExp import TopExp
-    from OCP.TopLoc import TopLoc_Location
-
     from build123d_mcp._ocp_compat import (
         IndexedMapOfShape,
         to_face,
     )
+    from build123d_mcp.occt.BRep import BRep_Tool
+    from build123d_mcp.occt.TopAbs import TopAbs_FACE, TopAbs_REVERSED
+    from build123d_mcp.occt.TopExp import TopExp
+    from build123d_mcp.occt.TopLoc import TopLoc_Location
 
     # Shape.mesh() preserves an existing imported mesh and only invokes OCC's
     # remesher when the shape does not already have usable triangulation.
@@ -85,7 +84,7 @@ def record_tessellation_result(
 def main(
     manifest_path: str, out_path: str, linear_deflection: str, angular_deflection: str
 ) -> None:
-    from build123d import import_step
+    from build123d import import_brep
 
     lin = float(linear_deflection)
     ang = float(angular_deflection)
@@ -95,7 +94,7 @@ def main(
     failed: list = []
     for item in manifest:
         try:
-            shape = import_step(item["step"])
+            shape = import_brep(item["brep"])
             verts, tris, missing_faces = tessellate_shape_faces(shape, lin, ang)
             record_tessellation_result(meshes, failed, item["name"], verts, tris, missing_faces)
         except Exception as exc:  # noqa: BLE001 - one bad shape shouldn't fail the render

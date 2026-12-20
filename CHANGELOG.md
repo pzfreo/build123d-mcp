@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Support for build123d 0.15 and its `nanocct` bindings, alongside `OCP` for 0.14
+  and earlier (#518). The published requirement stays `build123d<0.14` until
+  `bd_warehouse` releases a version that allows newer ones; CI tests 0.15 today.
+  On 0.15, `execute()` code imports from `nanocct.` rather than `OCP.`.
+
+### Fixed
+
+- `render_view` returned a blank PNG for an imported STL, and its SVG and DXF
+  output crashed the worker. PNG now renders the mesh; SVG and DXF report that
+  mesh geometry cannot be projected.
+- **Sandbox:** blocked OCP modules were reachable by attribute, for example
+  `from OCP import OSD`. Imports now return a view holding only allowed modules.
+
 ## v0.3.92
 
 ### Added

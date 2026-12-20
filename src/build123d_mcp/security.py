@@ -17,6 +17,7 @@ The goal is to raise the bar against realistic prompt-injection payloads.
 
 import ast
 import importlib.util
+import types
 from typing import Any
 
 # ---------------------------------------------------------------------------
@@ -76,87 +77,91 @@ IMPORT_ALLOWLIST = frozenset(
     }
 )
 
-# OCP (OpenCASCADE Python bindings) sub-modules that are safe to import.
-# These are purely geometric — no filesystem, no OS, no network access.
+# Open CASCADE bindings: OCP (build123d <= 0.14) and nanocct (0.15+).
+OCCT_ROOTS = frozenset({"OCP", "nanocct"})
+
+# Sub-modules of either binding that are safe to import. These are purely
+# geometric — no filesystem, no OS, no network access.
 # Blocked: STEPControl, IGESControl, OSD, Storage, PCDM, TDocStd, Interface,
 #          IFSelect, XCAFDoc, Resource — all of which expose file I/O.
-OCP_ALLOWLIST = frozenset(
+OCCT_ALLOWLIST = frozenset(
     {
         # Geometric primitives
-        "OCP.gp",
+        "gp",
         # Topology
-        "OCP.TopAbs",
-        "OCP.TopExp",
-        "OCP.TopLoc",
-        "OCP.TopTools",
-        "OCP.TopoDS",
+        "TopAbs",
+        "TopExp",
+        "TopLoc",
+        "TopTools",
+        "TopoDS",
         # B-rep core
-        "OCP.BRep",
-        "OCP.BRepTools",
-        "OCP.BRepLib",
+        "BRep",
+        "BRepTools",
+        "BRepLib",
         # B-rep analysis
-        "OCP.BRepAdaptor",
-        "OCP.BRepBndLib",
-        "OCP.BRepCheck",
-        "OCP.BRepClass",
-        "OCP.BRepClass3d",
-        "OCP.BRepExtrema",
-        "OCP.BRepGProp",
-        "OCP.BRepIntCurveSurface",
+        "BRepAdaptor",
+        "BRepBndLib",
+        "BRepCheck",
+        "BRepClass",
+        "BRepClass3d",
+        "BRepExtrema",
+        "BRepGProp",
+        "BRepIntCurveSurface",
         # B-rep construction
-        "OCP.BRepBuilderAPI",
-        "OCP.BRepPrimAPI",
-        "OCP.BRepFeat",
-        "OCP.BRepFill",
-        "OCP.BRepFilletAPI",
-        "OCP.BRepOffsetAPI",
-        "OCP.BRepSweep",
-        "OCP.BRepProj",
+        "BRepBuilderAPI",
+        "BRepPrimAPI",
+        "BRepFeat",
+        "BRepFill",
+        "BRepFilletAPI",
+        "BRepOffsetAPI",
+        "BRepSweep",
+        "BRepProj",
         # B-rep operations
-        "OCP.BRepAlgoAPI",
-        "OCP.BRepMesh",
+        "BRepAlgoAPI",
+        "BRepMesh",
         # Geometry
-        "OCP.Geom",
-        "OCP.Geom2d",
-        "OCP.GeomAbs",
-        "OCP.GeomAPI",
-        "OCP.GeomAdaptor",
-        "OCP.GeomConvert",
-        "OCP.GeomFill",
-        "OCP.GeomLProp",
-        "OCP.GeomProjLib",
-        "OCP.GeomTools",
+        "Geom",
+        "Geom2d",
+        "GeomAbs",
+        "GeomAPI",
+        "GeomAdaptor",
+        "GeomConvert",
+        "GeomFill",
+        "GeomLProp",
+        "GeomProjLib",
+        "GeomTools",
         # Adaptors
-        "OCP.Adaptor2d",
-        "OCP.Adaptor3d",
+        "Adaptor2d",
+        "Adaptor3d",
         # Properties and analysis
-        "OCP.GProp",
-        "OCP.GCPnts",
-        "OCP.Bnd",
-        "OCP.IntCurvesFace",
-        "OCP.IntTools",
-        "OCP.Extrema",
+        "GProp",
+        "GCPnts",
+        "Bnd",
+        "IntCurvesFace",
+        "IntTools",
+        "Extrema",
         # Mesh / polygon
-        "OCP.Poly",
+        "Poly",
         # Shape analysis and repair
-        "OCP.ShapeAnalysis",
-        "OCP.ShapeCustom",
-        "OCP.ShapeExtend",
-        "OCP.ShapeFix",
-        "OCP.ShapeUpgrade",
-        # Collection types (OCP 8 / build123d 0.13 moved the NCollection
-        # instantiations, e.g. Array1_gp_Pnt and IndexedMap_TopoDS_Shape, here)
-        "OCP.collections",
-        "OCP.TColgp",
-        "OCP.TColGeom",
-        "OCP.TColStd",
-        "OCP.TCollection",
+        "ShapeAnalysis",
+        "ShapeCustom",
+        "ShapeExtend",
+        "ShapeFix",
+        "ShapeUpgrade",
+        # Collection types: OCP 8 moved the NCollection instantiations (e.g.
+        # Array1_gp_Pnt) to OCP.collections; nanocct calls it NCollection.
+        "collections",
+        "NCollection",
+        "TColgp",
+        "TColGeom",
+        "TColStd",
+        "TCollection",
         # Misc safe
-        "OCP.MAT",
-        "OCP.Approx",
-        "OCP.Convert",
-        "OCP.BSpl",
-        "OCP.ProjLib",
+        "MAT",
+        "Approx",
+        "Convert",
+        "BSpl",
+        "ProjLib",
     }
 )
 
@@ -177,6 +182,54 @@ EXTRA_ALLOWED_IMPORTS: set[str] = set()
 
 def _is_root_allowed(root: str) -> bool:
     return root in IMPORT_ALLOWLIST or root in EXTRA_ALLOWED_IMPORTS
+
+
+def _occt_allowed(dotted_name: str) -> bool:
+    """Is this Open CASCADE module (or the bare binding root) importable?"""
+    parts = dotted_name.split(".")
+    return len(parts) == 1 or parts[1] in OCCT_ALLOWLIST
+
+
+def _occt_blocked_message(name: str) -> str:
+    root = name.split(".")[0]
+    return (
+        f"Import of '{name}' is not allowed. "
+        f"This {root} sub-module is blocked (potential file I/O or OS access). "
+        f"Permitted {root} modules: {sorted(OCCT_ALLOWLIST)}"
+    )
+
+
+def _occt_view(module: types.ModuleType) -> types.ModuleType:
+    """A copy of an Open CASCADE module that only leads to allowed modules.
+
+    Checking import names alone is not enough: ``from OCP import OSD`` and
+    ``import OCP.gp; OCP.OSD`` both reach a blocked module through attribute
+    access, and ``nanocct.NCollection`` even carries the binding root itself.
+    Classes and functions pass through; modules are filtered; private names are
+    hidden.
+    """
+    # The name must not be importable: ``from x import y`` falls back to
+    # ``sys.modules[x.__name__ + ".y"]`` when the attribute is missing.
+    view = types.ModuleType(f"{module.__name__} (sandboxed)")
+
+    def _get(name: str) -> Any:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        value = getattr(module, name)
+        if not isinstance(value, types.ModuleType):
+            return value
+        # OCP's extension submodules call themselves "OCP.OCP.<name>".
+        target = value.__name__.replace("OCP.OCP.", "OCP.")
+        parts = target.split(".")
+        if len(parts) < 2 or parts[0] not in OCCT_ROOTS or not _occt_allowed(target):
+            raise AttributeError(f"'{target}' is not available in the sandbox")
+        return _occt_view(value)
+
+    for name, value in list(vars(module).items()):  # star-imports read __dict__
+        if not name.startswith("_") and not isinstance(value, types.ModuleType):
+            view.__dict__[name] = value
+    view.__dict__["__getattr__"] = _get  # modules and lazy attributes
+    return view
 
 
 # ---------------------------------------------------------------------------
@@ -226,12 +279,9 @@ def _is_transitively_safe(dotted_name: str, _visiting: frozenset[str] = frozense
     # Explicit trusted --allow-imports / --no-sandbox overrides still apply.
     if root == "build123d_mcp":
         return False
-    if root == "OCP":
-        # Mirror _check_module/_safe_import: only allowed OCP sub-modules are safe.
-        ocp_parts = dotted_name.split(".")
-        if len(ocp_parts) >= 2:
-            return f"OCP.{ocp_parts[1]}" in OCP_ALLOWLIST
-        return True  # bare 'OCP'
+    if root in OCCT_ROOTS:
+        # Mirror _check_module/_safe_import: only allowed sub-modules are safe.
+        return _occt_allowed(dotted_name)
 
     # Cache hit.
     cached = _transitive_safe_cache.get(dotted_name)
@@ -391,6 +441,9 @@ def check_ast(code: str) -> None:
         elif isinstance(node, ast.ImportFrom):
             if not ALLOW_ALL_IMPORTS and node.module:
                 _check_module(node.module)
+                if node.module in OCCT_ROOTS:  # `from OCP import OSD`
+                    for alias in node.names:
+                        _check_module(f"{node.module}.{alias.name}")
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _BLOCKED_CALL_NAMES:
                 raise ValueError(f"Call to '{node.func.id}' is not allowed.")
@@ -407,16 +460,10 @@ def check_ast(code: str) -> None:
 def _check_module(dotted_name: str) -> None:
     parts = dotted_name.split(".")
     root = parts[0]
-    if root == "OCP":
-        if len(parts) >= 2:
-            ocp_sub = f"OCP.{parts[1]}"
-            if ocp_sub not in OCP_ALLOWLIST:
-                raise ValueError(
-                    f"Import of '{dotted_name}' is not allowed. "
-                    f"This OCP sub-module is blocked (potential file I/O or OS access). "
-                    f"Permitted OCP modules: {sorted(OCP_ALLOWLIST)}"
-                )
-        return  # bare 'OCP' or allowed sub-module
+    if root in OCCT_ROOTS:
+        if not _occt_allowed(dotted_name):
+            raise ValueError(_occt_blocked_message(dotted_name))
+        return
     if not _is_root_allowed(root):
         if _is_transitively_safe(dotted_name):
             return  # pure-Python package; full import closure is within the allowlist
@@ -466,15 +513,10 @@ def make_restricted_builtins() -> dict[str, Any]:
     def _safe_import(name: str, *args: Any, **kwargs: Any) -> Any:
         parts = name.split(".")
         root = parts[0]
-        if root == "OCP":
-            if len(parts) >= 2:
-                ocp_sub = f"OCP.{parts[1]}"
-                if ocp_sub not in OCP_ALLOWLIST:
-                    raise ImportError(
-                        f"Import of '{name}' is not allowed. "
-                        f"This OCP sub-module is blocked (potential file I/O or OS access). "
-                        f"Permitted OCP modules: {sorted(OCP_ALLOWLIST)}"
-                    )
+        if root in OCCT_ROOTS:
+            if not _occt_allowed(name):
+                raise ImportError(_occt_blocked_message(name))
+            return _occt_view(_original_import(name, *args, **kwargs))
         elif not _is_root_allowed(root):
             if _is_transitively_safe(name):
                 return _original_import(name, *args, **kwargs)

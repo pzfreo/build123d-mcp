@@ -20,6 +20,9 @@ jobs:
           # Python (3.12). build123d 0.10 also caps at <3.14 regardless.
           - { build123d: "0.10.0", python: "3.13" }
           - { build123d: "0.10.0", python: "3.14" }
+        include:
+          # requires-python starts at 3.11; one leg checks that claim.
+          - { os: ubuntu-latest, python: "3.11", build123d: "0.13.0" }
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -57,6 +60,33 @@ jobs:
 
       - name: Run tests
         run: uv run pytest tests/ -v --timeout=300
+
+  # build123d 0.15 (nanocct) is newer than the published cap allows, so it is
+  # installed outside the lock with the overrides in ci/build123d-next.txt.
+  test-nanocct:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pyvista/setup-headless-display-action@v4
+
+      - uses: astral-sh/setup-uv@v8.2.0
+        with:
+          enable-cache: true
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          uv venv
+          uv pip install --override ci/build123d-next.txt -e . pytest pytest-timeout pytest-asyncio uvicorn
+
+      - name: Run tests
+        run: uv run --no-sync pytest tests/ -v --timeout=300
 
   # Official MCP conformance suite (#428), run against a real server over
   # Streamable HTTP. Linux-only and independent of the build123d matrix: this

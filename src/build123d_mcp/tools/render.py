@@ -438,7 +438,7 @@ def _tessellate_shapes_bounded(
 ) -> tuple[dict, list[str]]:
     """Tessellate every shape OUT OF PROCESS, hard-bounded by ``_TESS_BUDGET_S``.
 
-    Each shape is written to a temp STEP, then ONE subprocess imports and
+    Each shape is written to a temp BREP, then ONE subprocess imports and
     tessellates all of them (interpreter startup amortised across the render). On
     timeout the subprocess is hard-killed and a clean RuntimeError is raised — the
     worker and the whole session survive, instead of the un-interruptible BRepMesh
@@ -452,7 +452,7 @@ def _tessellate_shapes_bounded(
     import sys
     import tempfile
 
-    from build123d_mcp.tools.export import _write_step
+    from build123d import export_brep
 
     work = tempfile.mkdtemp(prefix="b123d_tess_")
     out_pkl = os.path.join(work, "meshes.pkl")
@@ -461,11 +461,13 @@ def _tessellate_shapes_bounded(
     manifest, failed = [], []
     try:
         for i, (name, shape, _color) in enumerate(shapes):
-            step = os.path.join(work, f"s{i}.step")
+            # BREP, not STEP: it keeps triangulation, which is all an imported
+            # mesh (STL) has — STEP writes such a face as nothing at all.
+            brep = os.path.join(work, f"s{i}.brep")
             try:
-                _write_step(shape, step)
-                manifest.append({"name": name, "step": step})
-                temp_files.append(step)
+                export_brep(shape, brep)
+                manifest.append({"name": name, "brep": brep})
+                temp_files.append(brep)
             except Exception as exc:  # noqa: BLE001 - skip an un-exportable shape
                 failed.append(f"{name}: export for render failed: {exc}")
         if not manifest:
@@ -737,6 +739,22 @@ def _clip_shapes(shapes, clip_plane, clip_at):
     return clipped_shapes
 
 
+def _require_surfaces(shapes, fmt: str) -> None:
+    """Refuse hidden-line projection of mesh-only geometry.
+
+    An imported STL is a face with triangles and no surface; OCC's HLR
+    segfaults on it, which would take the worker and its session down.
+    """
+    from build123d_mcp.occt.BRep import BRep_Tool
+
+    for name, shape, _color in shapes:
+        if any(BRep_Tool.Surface_s(face.wrapped) is None for face in shape.faces()):
+            raise ValueError(
+                f"{fmt} output needs B-rep surfaces, but '{name or 'shape'}' is mesh geometry "
+                "(e.g. an imported STL). Use format='png'."
+            )
+
+
 def _do_render_svg(shapes, direction, clip_plane, clip_at, azimuth, elevation) -> bytes:
     """Produce an SVG via build123d's HLR projection.
 
@@ -749,6 +767,7 @@ def _do_render_svg(shapes, direction, clip_plane, clip_at, azimuth, elevation) -
 
     from build123d import ExportSVG
 
+    _require_surfaces(shapes, "SVG")
     clipped_shapes = _clip_shapes(shapes, clip_plane, clip_at)
 
     origin, up, look_at = _viewport_origin_for(direction, clipped_shapes, azimuth, elevation)
@@ -801,6 +820,7 @@ def _do_render_dxf(shapes, direction, clip_plane, clip_at, azimuth, elevation) -
 
     from build123d import ExportDXF, LineType
 
+    _require_surfaces(shapes, "DXF")
     clipped_shapes = _clip_shapes(shapes, clip_plane, clip_at)
 
     origin, up, look_at = _viewport_origin_for(direction, clipped_shapes, azimuth, elevation)

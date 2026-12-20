@@ -116,11 +116,11 @@ def test_export_step_raises_clearly_when_both_writers_fail(session, tmp_path, mo
         def __init__(self, *a, **k): ...
         def Transfer(self, *a, **k): ...
         def Write(self, *a, **k):
-            from OCP.IFSelect import IFSelect_ReturnStatus
+            from build123d_mcp.occt.IFSelect import IFSelect_ReturnStatus
 
             return IFSelect_ReturnStatus.IFSelect_RetFail
 
-    monkeypatch.setattr("OCP.STEPControl.STEPControl_Writer", _Dead)
+    monkeypatch.setattr("build123d_mcp.occt.STEPControl.STEPControl_Writer", _Dead)
     with pytest.raises(RuntimeError, match="all failed"):
         export_file(session, "out", "step", object_name="part")
 

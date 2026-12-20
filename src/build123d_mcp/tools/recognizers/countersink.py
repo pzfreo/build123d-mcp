@@ -46,7 +46,7 @@ def _dist_to_line(pt, line_pt, line_dir) -> float:
 def recognise_countersinks(part) -> list:
     """Return countersink records: {location (opening), axis, major_diameter,
     drill_diameter, included_angle, depth}. Pure — no session coupling."""
-    from OCP.BRepAdaptor import BRepAdaptor_Surface
+    from build123d_mcp.occt.BRepAdaptor import BRepAdaptor_Surface
 
     cyls = []
     for cy in part.faces().filter_by(GeomType.CYLINDER):

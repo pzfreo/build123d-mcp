@@ -1,10 +1,13 @@
+import io
 import json
 import os
 import sys
 import time
 
 import pytest
+from PIL import Image, ImageChops
 
+from build123d_mcp.occt import BINDING
 from build123d_mcp.session import Session
 from build123d_mcp.tools.diff import diff_snapshot
 from build123d_mcp.tools.execute import execute_code
@@ -482,11 +485,13 @@ def test_blocked_import_does_not_corrupt_shape(session):
     assert session.current_shape is shape_before
 
 
-# --- OCP import allowlist ---
+# --- Open CASCADE import allowlist ---
+#
+# User code names the binding the installed build123d ships: OCP or nanocct.
 
 
 def test_ocp_safe_module_allowed(session):
-    result = execute_code(session, "from OCP.BRepGProp import BRepGProp")
+    result = execute_code(session, f"from {BINDING}.BRepGProp import BRepGProp")
     assert "not allowed" not in result.lower() and "Error" not in result
 
 
@@ -494,40 +499,42 @@ def test_ocp_topology_modules_allowed(session):
     result = execute_code(
         session,
         (
-            "from OCP.TopExp import TopExp_Explorer\n"
-            "from OCP.TopAbs import TopAbs_FACE\n"
-            "from OCP.TopoDS import TopoDS"
+            f"from {BINDING}.TopExp import TopExp_Explorer\n"
+            f"from {BINDING}.TopAbs import TopAbs_FACE\n"
+            f"from {BINDING}.TopoDS import TopoDS_Shape"
         ),
     )
     assert "not allowed" not in result.lower() and "Error" not in result
 
 
 def test_ocp_gp_module_allowed(session):
-    result = execute_code(session, "from OCP.gp import gp_Pnt\np = gp_Pnt(1.0, 2.0, 3.0)")
+    result = execute_code(session, f"from {BINDING}.gp import gp_Pnt\np = gp_Pnt(1.0, 2.0, 3.0)")
     assert "Error" not in result
 
 
 def test_ocp_collections_module_allowed(session):
-    """OCP 8 moved the collection types (Array1_gp_Pnt, ...) to OCP.collections (#488).
+    """OCP 8 moved the collection types (Array1_gp_Pnt, ...) to OCP.collections (#488);
+    nanocct calls the module NCollection.
 
     On OCP 7 the module does not exist, so the import fails as missing, never as blocked.
     """
-    result = execute_code(session, "import OCP.collections")
+    module = "NCollection" if BINDING == "nanocct" else "collections"
+    result = execute_code(session, f"import {BINDING}.{module}")
     assert "not allowed" not in result.lower() and "blocked" not in result.lower()
 
 
 def test_ocp_step_control_blocked(session):
-    result = execute_code(session, "from OCP.STEPControl import STEPControl_Reader")
+    result = execute_code(session, f"from {BINDING}.STEPControl import STEPControl_Reader")
     assert "not allowed" in result.lower() or "blocked" in result.lower()
 
 
 def test_ocp_iges_control_blocked(session):
-    result = execute_code(session, "import OCP.IGESControl")
+    result = execute_code(session, f"import {BINDING}.IGESControl")
     assert "not allowed" in result.lower() or "blocked" in result.lower()
 
 
 def test_ocp_osd_blocked(session):
-    result = execute_code(session, "from OCP.OSD import OSD_File")
+    result = execute_code(session, f"from {BINDING}.OSD import OSD_File")
     assert "not allowed" in result.lower() or "blocked" in result.lower()
 
 
@@ -535,8 +542,8 @@ def test_ocp_brep_gprop_computes_volume(session):
     # Full round-trip: build shape, extract .wrapped, compute volume via OCP directly
     code = (
         "from build123d import Box\n"
-        "from OCP.BRepGProp import BRepGProp\n"
-        "from OCP.GProp import GProp_GProps\n"
+        f"from {BINDING}.BRepGProp import BRepGProp\n"
+        f"from {BINDING}.GProp import GProp_GProps\n"
         "b = Box(10, 10, 10)\n"
         "props = GProp_GProps()\n"
         "BRepGProp.VolumeProperties_s(b.wrapped, props)\n"
@@ -545,6 +552,43 @@ def test_ocp_brep_gprop_computes_volume(session):
     result = execute_code(session, code)
     assert "Error" not in result
     assert abs(session.namespace.get("result_volume", 0) - 1000) < 1
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from {b} import OSD",
+        "from {b} import *\nOSD",
+        "import {b}.gp\nimport {b}\n{b}.OSD",
+        "import {b}.gp as gp\nimport {b}\ngetattr({b}, 'STEPControl')",
+        "from {b} import gp\nimport {b} as root\nroot.STEPControl",
+    ],
+)
+def test_occt_blocked_module_unreachable_by_attribute(session, code):
+    """Checking the import name alone let `from OCP import OSD` through."""
+    result = execute_code(session, code.format(b=BINDING))
+    assert result.startswith("Error"), result
+
+
+@pytest.mark.skipif(BINDING != "nanocct", reason="nanocct's NCollection carries the root package")
+def test_nanocct_root_not_reachable_through_ncollection(session):
+    result = execute_code(session, "from nanocct.NCollection import nanocct")
+    assert result.startswith("Error"), result
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from {b} import gp\np = gp.gp_Pnt(1, 2, 3)",
+        "import {b}.gp\np = {b}.gp.gp_Pnt(1, 2, 3)",
+        "import {b}.gp as g\np = g.gp_Pnt(1, 2, 3)",
+        "from {b}.gp import *\np = gp_Pnt(1, 2, 3)",
+    ],
+)
+def test_occt_allowed_import_forms(session, code):
+    result = execute_code(session, code.format(b=BINDING) + "\nx = p.X()")
+    assert "Error" not in result, result
+    assert session.namespace["x"] == 1
 
 
 def test_runtime_error_does_not_update_current_shape(session):
@@ -2796,10 +2840,27 @@ def test_render_view_stl_import_non_trivial(session, tmp_path, monkeypatch):
     import_cad_file(session, str(tmp_path / "box.stl"), "mesh")
     out = render_view(session, "iso")
     assert out["png"][:8] == PNG_MAGIC
-    # A properly shaded render is non-trivial. An all-black 800×600 PNG compresses to
-    # well under 1 KB; 2000 bytes is a safe floor that catches empty/uniform renders
-    # while tolerating platform differences in VTK tessellation complexity.
-    assert len(out["png"]) > 2000, "PNG suspiciously small — likely an all-black or empty render"
+    # Look at the pixels: a blank image compresses to ~2.8 KB, so size proves nothing.
+    image = Image.open(io.BytesIO(out["png"])).convert("RGB")
+    background = image.getpixel((0, 0))
+    difference = ImageChops.difference(image, Image.new("RGB", image.size, background))
+    drawn = sum(difference.convert("L").histogram()[1:])
+    assert drawn > 0.05 * image.width * image.height, "render is blank"
+
+
+@pytest.mark.parametrize("fmt", ["svg", "dxf"])
+def test_render_view_mesh_vector_output_refused(session, tmp_path, monkeypatch, fmt):
+    """Hidden-line projection of a mesh segfaults OCC, so it must be refused."""
+    monkeypatch.chdir(tmp_path)
+    from build123d_mcp.tools.import_step import import_cad_file
+
+    execute_code(session, "result = Box(20, 20, 20)")
+    export_file(session, str(tmp_path / "box"), "stl")
+    session.reset()
+    execute_code(session, "from build123d import *")
+    import_cad_file(session, str(tmp_path / "box.stl"), "mesh")
+    with pytest.raises(ValueError, match="mesh geometry"):
+        render_view(session, "iso", format=fmt)
 
 
 # --- health_check ---
