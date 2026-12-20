@@ -182,20 +182,21 @@ script, and try the next smaller step.
 
 For the mounting plate above, center the plate in XY and place vertical
 holes at (−20, 0) and (20, 0) mm. A valid solid can still have the wrong
-hole spacing. After `validate()` and `export()`, you can check the saved STL
-against the [example dimensions](https://github.com/alphadl/mesh-repair-mcp/blob/v0.3.0/examples/cad/plate.json).
+hole spacing. After `validate()` and `export()`, compare the saved STL
+with the [drawing](https://github.com/alphadl/mesh-repair-mcp/blob/v0.4.0/examples/cad/plate.json).
 
-With [uv](https://docs.astral.sh/uv/) in a terminal, generate the reference
-files in a new directory, then replace `plate.stl` with your own export path.
+Run these commands in a separate terminal with [uv](https://docs.astral.sh/uv/).
+Use a fresh `plate-check` directory and substitute your STL path for `plate.stl`.
 
 ```sh
-uvx --from mesh-repair-mcp==0.3.0 mesh-repair cad-demo --out plate-check
-uvx --from mesh-repair-mcp==0.3.0 mesh-repair check plate.stl --contract plate-check/plate.json --json
+uvx --from mesh-repair-mcp==0.4.0 mesh-repair cad-demo --out plate-check --generate-only
+uvx --from mesh-repair-mcp==0.4.0 mesh-repair auto plate.stl --contract plate-check/plate.json --inspect-only
 ```
 
-Move the right hole to X = 20.5 mm and export again. The measured spacing
-in `checks.holes.measured_spacing` becomes 40.5 mm. The command exits with
-code 1 because the drawing allows only 0.05 mm of error.
+Open `plate-review/report.html` beside the unchanged STL. Move the right
+hole to X = 20.5 mm and repeat the second command on a new export. The
+40.5 mm spacing exceeds the 40 ± 0.05 mm requirement (exit 1). Restore
+X = 20 mm, export again and recheck against the same drawing (exit 0).
 
 ### Editing an imported part
 
