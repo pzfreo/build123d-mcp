@@ -373,6 +373,8 @@ def _betti(shape) -> dict:
     shells, so a toroidal cavity counts too) is G = S - (V - E + 2F - L) / 2.
     Degenerate edges (the apex of a drill-point or countersink cone, a sphere
     pole) are not part of the surface's cell structure and are left out of E.
+    Wires of one face that touch at a vertex bound it as a single loop and count
+    once in L: a hole tangent to the face's outline leaves a disc, not an annulus.
     Voids are the inner shells. Returns {} when there is no solid. When a solid
     is invalid or has an open shell, `solids` is still reported but
     `through_openings` and `voids` are None: the formula needs closed shells.
@@ -395,6 +397,19 @@ def _betti(shape) -> dict:
             TopExp.MapShapes_s(occ, kind, found)
             return found
 
+        def boundary_loops(face) -> int:
+            wires = index(face, TopAbs_WIRE)
+            if wires.Extent() < 2:
+                return wires.Extent()
+            vertices = index(face, TopAbs_VERTEX)
+            groups: list[set[int]] = []
+            for i in range(1, wires.Extent() + 1):
+                own = index(wires.FindKey(i), TopAbs_VERTEX)
+                group = {vertices.FindIndex(own.FindKey(j)) for j in range(1, own.Extent() + 1)}
+                touching = [g for g in groups if g & group]
+                groups = [g for g in groups if not g & group] + [group.union(*touching)]
+            return len(groups)
+
         solids = shape.solids()
         if not solids:
             return {}
@@ -415,9 +430,7 @@ def _betti(shape) -> dict:
                 for i in range(1, edges.Extent() + 1)
             )
             faces = index(occ, TopAbs_FACE)
-            loops = sum(
-                index(faces.FindKey(i), TopAbs_WIRE).Extent() for i in range(1, faces.Extent() + 1)
-            )
+            loops = sum(boundary_loops(faces.FindKey(i)) for i in range(1, faces.Extent() + 1))
             chi = (
                 index(occ, TopAbs_VERTEX).Extent()
                 - (edges.Extent() - degenerate)

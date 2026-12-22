@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.94
+
+### Fixed
+
+- `measure()` miscounted `through_openings` when two boundary loops of a face
+  touch at a point, for example a slot tangent to a tube wall. It returned `null`
+  for one such face and a wrong number for two (#521).
+
 ## v0.3.93
 
 ### Added
