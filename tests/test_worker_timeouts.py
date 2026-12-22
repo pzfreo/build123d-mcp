@@ -11,11 +11,13 @@ These tests stub the pipe/process layer — no worker subprocess is spawned.
 """
 
 import inspect
+import json
 import threading
 
 import pytest
 
 from build123d_mcp.security import ExecutionTimeout
+from build123d_mcp.tools.execute import execute_code
 from build123d_mcp.worker import (
     _EXPORT_TIMEOUT,
     _GEOMETRY_TIMEOUT,
@@ -206,6 +208,16 @@ def test_execute_timeout_message_reports_dropped_step():
     ws = _stubbed_session(_StubConn(poll_result=False))
     with pytest.raises(ExecutionTimeout, match="the step was dropped"):
         ws._call("execute", {"code": "pass"}, 1)
+
+
+def test_execute_timeout_is_classified_as_timeout():
+    # The parent-side message advises on splitting fillets, which used to win the
+    # keyword match and label every such timeout fillet_fail.
+    ws = _stubbed_session(_StubConn(poll_result=False))
+    result = execute_code(ws, "while True: pass")
+    assert result.startswith("Error: ExecutionTimeout: ")
+    assert "Hint: Execution timed out." in result
+    assert json.loads(result.splitlines()[-1])["failure_class"] == "timeout"
 
 
 def test_dead_worker_message_reports_restart():

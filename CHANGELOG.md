@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.94
+
+### Fixed
+
+- An `execute()` call stopped by the parent-side timeout was reported as
+  `fillet_fail` with advice to use a smaller fillet, whatever the code did. It is
+  now `timeout`, and the "Execution timed out" hint is shown.
+
 ## v0.3.93
 
 ### Added

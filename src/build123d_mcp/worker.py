@@ -876,7 +876,9 @@ class WorkerSession:
 
         try:
             return self._call("execute", {"code": code}, self._exec_timeout)
-        except (RuntimeError, ExecutionTimeout) as e:
+        except ExecutionTimeout as e:
+            return f"Error: ExecutionTimeout: {e}"  # same prefix as Session.execute
+        except RuntimeError as e:
             return f"Error: {e}"
 
     @_op(_op_execute_file, _exec_budget)
