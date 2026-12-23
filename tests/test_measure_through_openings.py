@@ -13,6 +13,24 @@ PLATE = "plate = Box(60, 40, 10)\n"
 HOLES = "pts = [(x, y, 0) for x in (-20, 0, 20) for y in (-10, 10)]\n"
 
 
+def tangent_slot(flange_z: int) -> str:
+    """A flanged tube whose flange slot touches the tube's outer wall (#521).
+
+    The slot meets the tube at one point on each exposed flange face, so that
+    face's two wires share a vertex. The only through-opening is the bore.
+    """
+    return (
+        "with BuildPart() as p:\n"
+        "    Cylinder(12, 40, align=(Align.CENTER, Align.CENTER, Align.MIN))\n"
+        f"    with Locations((0, 0, {flange_z})):\n"
+        "        Cylinder(25, 3, align=(Align.CENTER, Align.CENTER, Align.MIN))\n"
+        "    Cylinder(10, 40, align=(Align.CENTER, Align.CENTER, Align.MIN), mode=Mode.SUBTRACT)\n"
+        f"    with Locations((0, 12, {flange_z})):\n"
+        "        Box(2, 14, 3, align=(Align.CENTER, Align.MIN, Align.MIN), mode=Mode.SUBTRACT)\n"
+        "result = p.part"
+    )
+
+
 @pytest.fixture
 def session():
     s = Session()
@@ -65,6 +83,8 @@ CASES = [
         "result = Compound([Box(5, 5, 5), Pos(20, 0, 0) * (Box(10, 10, 4) - Cylinder(2, 10))])",
         (2, 1, 0),
     ),
+    ("tangent_slot_one_face", tangent_slot(0), (1, 1, 0)),  # was None
+    ("tangent_slot_both_faces", tangent_slot(20), (1, 1, 0)),  # was 2
 ]
 
 
