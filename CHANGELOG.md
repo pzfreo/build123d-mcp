@@ -7,6 +7,9 @@
 - `measure()` miscounted `through_openings` when two boundary loops of a face
   touch at a point, for example a slot tangent to a tube wall. It returned `null`
   for one such face and a wrong number for two (#521).
+- An `execute()` call stopped by the parent-side timeout was reported as
+  `fillet_fail` with advice to use a smaller fillet, whatever the code did. It is
+  now `timeout`, and the "Execution timed out" hint is shown.
 
 ## v0.3.93
 
