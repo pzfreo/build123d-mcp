@@ -51,7 +51,10 @@ def _classify_from_error_string(error_result: str) -> dict:
     msg = error_result
     msg_lower = msg.lower()
 
-    if "Can't get geom adaptor" in msg:
+    # First: the timeout message itself mentions fillets.
+    if msg.startswith("Error: ExecutionTimeout:"):
+        cls = "timeout"
+    elif "Can't get geom adaptor" in msg:
         cls = "boolean_fail"
     elif "SyntaxError" in msg or "IndentationError" in msg:
         cls = "syntax_error"
@@ -61,8 +64,6 @@ def _classify_from_error_string(error_result: str) -> dict:
         cls = "selector_empty"
     elif "fillet" in msg_lower or "non-manifold" in msg_lower:
         cls = "fillet_fail"
-    elif "ExecutionTimeout" in msg:
-        cls = "timeout"
     elif ("Call to" in msg or "dunder attribute" in msg) and "not allowed" in msg:
         cls = "call_blocked"
     elif "not allowed" in msg:
