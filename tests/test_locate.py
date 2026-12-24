@@ -8,6 +8,7 @@ import pytest
 from build123d_mcp.session import Session
 from build123d_mcp.tools.execute import execute_code
 from build123d_mcp.tools.locate import locate_gate_defects
+from build123d_mcp.tools.validate import _gate_report
 
 
 @pytest.fixture
@@ -97,6 +98,41 @@ def test_locate_mesh_open_edge_with_coordinates(session):
     op = [d for d in defects if d["kind"] == "mesh_open_edge"]
     assert len(op) == 4, defects
     assert all(len(d["where"]) == 3 for d in op)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "Box(20, 20, 0.00001)",
+        "Box(200, 200, 0.002)",
+        "Box(200, 200, 0.002) - GridLocations(40, 40, 4, 4) * Cylinder(8, 1)",
+    ],
+)
+def test_locate_agrees_with_validate_on_thin_sheets(session, code):
+    """#462: the locator welded the top of a thin sheet to its bottom and reported
+    non-manifold edges inside a part whose exact mesh gate counts none."""
+    execute_code(session, f"show({code}, 'sheet')")
+    report = _gate_report(session.objects["sheet"])
+    assert report["mesh_check"] == "exact"
+    assert report["mesh_nonmanifold_edges"] == 0
+    assert _payload(locate_gate_defects(session, "sheet"))["defects"] == []
+
+
+def test_locate_still_finds_real_defects_on_thin_sheets(session):
+    """Two sheets touching along an edge, and a sheet missing its top face."""
+    execute_code(
+        session,
+        "sheet = Box(20, 20, 0.0001)\n"
+        "show(sheet + Pos(20, 20, 0) * sheet, 'touching')\n"
+        "show(Shell(sheet.faces().sort_by(Axis.Z)[:-1]), 'opn')",
+    )
+    touching = _payload(locate_gate_defects(session, "touching"))["defects"]
+    assert [d["kind"] for d in touching] == ["mesh_nonmanifold_edge"]
+    assert touching[0]["where"] == pytest.approx([10.0, 10.0, 0.0])
+    assert touching[0]["shared_by_triangles"] == 4
+
+    counts = _payload(locate_gate_defects(session, "opn"))["diagnosis"]["counts_by_kind"]
+    assert counts == {"mesh_open_edge": 4, "open_edge": 4}
 
 
 def test_mesh_vertex_deflection_defect_with_coordinates(monkeypatch):
