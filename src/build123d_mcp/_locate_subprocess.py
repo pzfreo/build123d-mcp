@@ -282,11 +282,12 @@ def _weld(shape, deadline: float | None = None) -> tuple[list, dict]:
         return [], {}
     _require_mesh_budget(deadline, "the welded-mesh locator")
     from build123d_mcp._ocp_compat import tessellate
+    from build123d_mcp.tools.validate import _WELD_TOLERANCE
 
     verts, tris = tessellate(shape, max(diag * 1e-3, 1e-4))
     if not verts or not tris:
         return [], {}
-    q = diag * 1e-5
+    q = _WELD_TOLERANCE
     remap: list[int] = []
     keys: dict = {}
     coord: dict = {}  # welded index -> representative (x, y, z)

@@ -146,6 +146,18 @@ def test_mesh_exact_passes_disjoint_touching_bodies():
     assert _mesh_defects_exact(two).nonmanifold_edges == 0  # exact topology is correct
 
 
+def test_fast_mesh_check_keeps_the_sides_of_a_thin_sheet_apart():
+    """#462: the fast weld merged the top of a thin sheet with its bottom, which
+    failed a valid part. An edge where two sheets touch must still be counted."""
+    from build123d import Box, Cylinder, GridLocations, Pos
+
+    from build123d_mcp.tools.validate import _mesh_defects
+
+    sheet = Box(200, 200, 0.002)
+    assert _mesh_defects(sheet - GridLocations(40, 40, 4, 4) * Cylinder(8, 1)) == (0, True)
+    assert _mesh_defects(sheet + Pos(200, 200, 0) * sheet) == (1, True)
+
+
 def test_validate_small_part_uses_exact_check(session):
     """A small part is cheap to stitch, so interactive validate() runs the exact
     mesh check (not just the fast fallback) — recorded in mesh_check."""

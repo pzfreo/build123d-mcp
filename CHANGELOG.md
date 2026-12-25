@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.95
+
+### Fixed
+
+- `locate_gate_defects()` reported non-manifold mesh edges inside thin sheets that
+  `validate()` passes. Its mesh weld tolerance grew with the part, so on a sheet
+  thinner than about 1e-5 of the diagonal it merged the top face with the bottom.
+  The same weld in `validate()`'s fast check failed a valid perforated foil with too
+  many triangles for the exact check. Both now weld at OCC's coincidence tolerance,
+  which also lets the locator find unsewn gaps the old weld closed (#462).
+
 ## v0.3.94
 
 ### Fixed

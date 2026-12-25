@@ -100,6 +100,11 @@ _OVERLAP_MAX_SOLIDS = 64
 # the threshold clearance() uses to separate "touching" from "interpenetrating".
 _OVERLAP_MIN_VOLUME = 1e-6
 
+# Coordinate-weld tolerance for the fast mesh check and the defect locator: OCC's own
+# coincidence limit (Precision::Confusion). OCC gives a shared edge the same points in
+# every face's triangulation, so a wider weld only merges the two sides of a sheet (#462).
+_WELD_TOLERANCE = 1e-7
+
 _VertexDeflectionKey = tuple[float, float, float]
 _VertexDeflectionEvidence = dict[_VertexDeflectionKey, tuple[float, float]]
 
@@ -754,7 +759,7 @@ def _mesh_defects(shape, deadline: float | None = None) -> tuple[int, bool]:
         if deadline is not None and time.monotonic() > deadline:
             return 0, False
 
-        q = diag * 1e-5  # weld tolerance: merge per-face samples on shared edges
+        q = _WELD_TOLERANCE
         remap: list[int] = []
         keys: dict = {}
         for v in verts:
