@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.3.96
+
+### Fixed
+
+- The `execute` tool description said "open()/os stay blocked", but allowlisted modules
+  expose both as plain attributes (`random._os`, `inspect.os`, `contextlib.os`,
+  `io.open`). The description now says what is actually rejected, and `security.md`
+  points to the current import allowlist and documents this limitation (#526).
+
 ## v0.3.95
 
 ### Fixed
