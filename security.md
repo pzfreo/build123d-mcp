@@ -21,7 +21,7 @@ Before `exec()` is called, the code is parsed and the AST is walked. The check r
 - Direct calls to `getattr`, `vars`, `dir`, `hasattr` (prevent string-based dunder bypass)
 - Any explicit access to a dunder attribute (name starts and ends with `__`)
 
-**Import allowlist:** `build123d`, `math`, `numpy`, `typing`, `collections`, `itertools`, `functools`, `copy`
+**Import allowlist:** `IMPORT_ALLOWLIST` in `src/build123d_mcp/security.py`: the CAD libraries plus a subset of the standard library (including `random`, `io`, `contextlib` and `inspect`). Operators can extend it with `--allow-imports`.
 
 This blocks common injection patterns before any code runs:
 - Shell access: `import os`, `import subprocess`
@@ -81,6 +81,20 @@ attr = '__cla' + 'ss__'
 ```
 
 In practice this residual path requires `getattr`, which is removed from builtins. A determined attacker who can reach a build123d function that internally calls `getattr` on user-controlled input would still have a path, but this is a substantially higher bar than direct traversal.
+
+### Allowlisted modules expose `os` and `open`
+
+Some allowlisted standard-library modules hold `os` or the real `open` as ordinary attributes, so user code can reach them without importing `os`, without dunder access and without `getattr`:
+
+```python
+# Not blocked: no import of os, no dunder, no getattr
+import random; random._os.system("id")
+import inspect; inspect.os.listdir("/")
+import contextlib; contextlib.os.environ
+import io; io.open("/etc/hostname").read()
+```
+
+The AST and builtin layers stop accidental use of `os` and `open`, not deliberate use. If the executed code may be adversarial (for example through prompt injection), rely on the container isolation described under "Recommendations for higher-security deployments".
 
 ### Build123d internals
 
