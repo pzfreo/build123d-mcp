@@ -22,12 +22,10 @@ Design (see docs/live-viewer.md):
 
 Access control: the socket is restricted to mode 0600 (owner only) right after
 bind, so only the server's user can connect. The publisher also lives in the
-server process, outside the sandboxed ``execute()`` worker, so under the default
-sandbox user code cannot reach it (the import allowlist blocks
-``socket``/filesystem modules in the worker's exec namespace). Starting the
-server with ``--no-sandbox`` or ``--allow-all-imports`` lifts that allowlist, so
-worker code could then connect like any local process; the 0600 permission stays
-as the backstop.
+server process, outside the sandboxed ``execute()`` worker. The default sandbox
+rejects a direct ``import socket``, but it is not a hard boundary (see
+security.md): the worker runs as the same user, so code that deliberately gets
+around the allowlist can connect like any local process.
 
 Wire protocol, length-prefixed frames::
 

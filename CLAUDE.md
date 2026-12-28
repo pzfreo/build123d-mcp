@@ -107,13 +107,13 @@ Three layers, all must pass before user code runs:
 
 1. **AST check** — blocks imports of anything not in the allowlist (`IMPORT_ALLOWLIST` in `security.py`; some allowlisted modules still expose `os`/`open` as attributes, see security.md) and bare calls to `eval`, `exec`, `open`, etc.
 2. **Restricted builtins** — exec namespace gets a filtered `__builtins__` dict; `open`, `eval`, `exec`, `compile` removed; `__import__` wrapped to enforce the same allowlist at runtime.
-3. **Exec timeout** — default 120 s wall-clock, configurable via `--exec-timeout` CLI flag or `BUILD123D_EXEC_TIMEOUT` env var. After timeout, the thread continues in background and the namespace may be dirty; callers should `reset()` or `restore_snapshot()`.
+3. **Exec timeout** — default 120 s wall-clock, configurable via `--exec-timeout` CLI flag or `BUILD123D_EXEC_TIMEOUT` env var. The worker's SIGALRM rolls the step back; if the worker doesn't respond (or on Windows) it is killed and the `execute()` history replayed, which loses snapshots and tool-imported geometry.
 
 Known limits: memory exhaustion is not bounded; Python introspection chains can escape the sandbox; part-library files (`--library`) are trusted input — the AST check on them is non-transitive.
 
 ## Gotchas
 
-- After a timeout the namespace may be partially modified — don't trust state without a reset.
+- After a timeout that killed the worker, the session is a replay of earlier `execute()` steps — read the recovery detail in the error before trusting state.
 - `restore_snapshot()` restores geometry and registered object bindings; other Python variables set after the snapshot remain in scope. Aliases to old geometry remain aliases; fetch the restored object by its registered variable or `get_object(name)`.
 - `show()` stores shapes by reference; mutating the shape object after calling `show()` will affect the stored object.
 - Clip plane in `render_view` slices at the mesh's own bounding-box midpoint, not world origin.
