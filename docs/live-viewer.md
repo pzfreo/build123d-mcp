@@ -99,7 +99,7 @@ bytes → header; read 4 bytes → `bin_len`; read `bin_len` bytes → payload. 
   convention).
 - The socket is created with mode 0600, so only the server's user can connect.
   The publisher also runs in the server process, outside the sandboxed
-  `execute()` worker, so under the default sandbox user code cannot reach the
-  socket. Starting the server with `--no-sandbox` or `--allow-all-imports` lifts
-  the import allowlist, so worker code could then connect like any local process.
-  The 0600 permission stays as the backstop.
+  `execute()` worker. The default sandbox rejects a direct `import socket`, but it
+  is not a hard boundary (see `security.md`): the worker runs as the same user, so
+  code that deliberately gets around the allowlist can connect like any local
+  process.

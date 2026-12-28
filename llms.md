@@ -14,6 +14,7 @@ If a script truly needs an extra package (e.g. `scipy.optimize` to size a parame
 
 Practical implications for your code:
 
+- The sandbox stops accidental use, not deliberate use: some allowed modules hold `os` or `open` as attributes. Don't reach for them.
 - Never `import os`, `import pathlib`, `import subprocess`, `import socket`, `import urllib`, `import requests` — all blocked.
 - Never call `eval()`, `exec()`, `open()` — blocked at the builtin level.
 - Never write `obj.__class__.__bases__[0]` or similar dunder-attribute access — AST-blocked.

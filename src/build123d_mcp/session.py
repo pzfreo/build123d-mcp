@@ -504,8 +504,8 @@ class Session:
         def save_json(name: str, obj: Any) -> str:
             """Write obj as JSON to a server-controlled scratch file; return its path.
 
-            The sanctioned structured-output channel (#259): the sandbox blocks
-            open()/os, and large prints are fragile in transit, so analysis
+            The sanctioned structured-output channel (#259): the sandbox rejects
+            direct open()/os use, and large prints are fragile in transit, so analysis
             results (face inventories, hole tables, section data) should leave
             the session as a file the caller Reads back.
 

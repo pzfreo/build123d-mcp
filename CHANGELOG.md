@@ -8,6 +8,9 @@
   expose both as plain attributes (`random._os`, `inspect.os`, `contextlib.os`,
   `io.open`). The description now says what is actually rejected, and `security.md`
   points to the current import allowlist and documents this limitation (#526).
+- The live viewer docs no longer say sandboxed code cannot reach the viewer socket.
+  `security.md` also described an old timeout design and listed `dir` and `hasattr`
+  as blocked; both are corrected.
 
 ## v0.3.95
 
