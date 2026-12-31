@@ -24,9 +24,11 @@ _DRAWING = {
 def _restoring_registry():
     tm = server.mcp._tool_manager
     snapshot = dict(tm._tools)
+    instructions = server.mcp.instructions
     try:
         yield tm
     finally:
+        server.mcp._lowlevel_server.instructions = instructions
         tm._tools.clear()
         tm._tools.update(snapshot)
 
@@ -63,3 +65,20 @@ def test_unknown_group_warns_and_is_ignored(capsys):
         names = set(tm._tools)
     assert "bogus" in capsys.readouterr().err
     assert _DRAWING <= names and "search_library" in names  # nothing dropped
+
+
+def test_core_set_replaces_the_full_surface(capsys):
+    with _restoring_registry() as tm:
+        assert set(server._CORE_TOOLS) <= set(tm._tools)  # no stale names
+        server.apply_tool_visibility((), has_library=False, enabled_tools=("core",))
+        assert set(tm._tools) == set(server._CORE_TOOLS)
+        assert "reduced tool set" in server.mcp.instructions
+    assert capsys.readouterr().err == ""
+    assert "reduced tool set" not in server.mcp.instructions
+
+
+def test_core_set_takes_extra_tools_and_a_configured_library():
+    with _restoring_registry() as tm:
+        server.apply_tool_visibility((), enabled_tools=("core", "design_audit"))
+        extra = set(tm._tools) - set(server._CORE_TOOLS)
+    assert extra == {"design_audit", "search_library", "load_part"}

@@ -2,6 +2,12 @@
 
 ## v0.4.0
 
+### Added
+
+- `--tools core` serves 19 general tools instead of all of them, cutting the tool
+  definitions a client loads by more than half. Add others by name, e.g.
+  `--tools core,design_audit`. All tools are still served by default (#421).
+
 ### Changed
 
 - `inspect_features` and `diff_step` use `specify-pmi` 0.6, the new name of `specify-core`.

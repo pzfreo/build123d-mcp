@@ -602,6 +602,35 @@ _TOOL_GROUPS = {
 # The part-library tools are dead weight without a library — they only answer "No part
 # library configured" — so they auto-hide when no --library is set (not a manual group).
 _LIBRARY_TOOLS = ("search_library", "load_part")
+# `--tools core` (#421): build, edit, check and export, without the specialist tools.
+_CORE_TOOLS = (
+    "execute",
+    "execute_file",
+    "import_cad_file",
+    "render_view",
+    "measure",
+    "validate",
+    "locate_gate_defects",
+    "inspect_part",
+    "inspect_features",
+    "edit_feature",
+    "diff_step",
+    "compare",
+    "export",
+    "analyze_printability",
+    "save_snapshot",
+    "restore_snapshot",
+    "session_state",
+    "reset",
+    "last_error",
+)
+_CORE_NOTE = """
+This server is running a reduced tool set. Guidance and messages may name tools
+that are not listed. Instead of bank_candidate(), export() to a new filename and,
+once it passes, save_snapshot(). For find_holes(), cross_sections() and the other
+find_* helpers, call them inside execute(). For repair_hints() or repair_advice(),
+read build123d://skill/repair. Skip any other tool that is not listed.
+"""
 
 
 def apply_tool_visibility(
@@ -614,7 +643,8 @@ def apply_tool_visibility(
 
     All tools register at import; this removes (a) each group named in
     ``disabled_groups`` — an opt-out for fleets/automated pipelines that never touch it —
-    and (b) the part-library tools when ``has_library`` is false. Called by
+    and (b) the part-library tools when ``has_library`` is false. ``enabled_tools``
+    keeps only the named tools; ``core`` stands for ``_CORE_TOOLS``. Called by
     ``cli.main()`` after ``configure()``. Unknown group names are reported and ignored.
     """
     remove: set[str] = set()
@@ -632,6 +662,12 @@ def apply_tool_visibility(
     existing = {tool.name for tool in mcp._tool_manager.list_tools()}
     if enabled_tools:
         requested = set(enabled_tools)
+        if "core" in requested:
+            requested = (requested - {"core"}) | set(_CORE_TOOLS)
+            if has_library:
+                requested.update(_LIBRARY_TOOLS)
+            # The SDK exposes instructions read-only; clients read them on connect.
+            mcp._lowlevel_server.instructions = _INSTRUCTIONS + _CORE_NOTE
         unknown = requested - existing
         if unknown:
             print(

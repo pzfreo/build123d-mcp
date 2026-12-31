@@ -713,6 +713,16 @@ def test_mcp_exact_tool_surface():
     assert names == wanted
 
 
+@_skip_mcp_on_win
+def test_mcp_core_tool_set():
+    async def run(mcp):
+        return _tool_names(await mcp.list_tools())
+
+    from build123d_mcp.server import _CORE_TOOLS
+
+    assert asyncio.run(_mcp_session(run, extra_args=("--tools", "core"))) == set(_CORE_TOOLS)
+
+
 def test_register_experimental_tools_gating():
     # Fast, cross-platform (the stdio tests above are Unix-only): off at import,
     # added by register_experimental_tools(), idempotent. Cleans up so the shared
