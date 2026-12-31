@@ -102,8 +102,8 @@ DRAWING_DEPRECATED = (
     "Engineering-drawing generation has moved to draftwright "
     "(https://github.com/pzfreo/draftwright), which owns it and publishes its own skill; "
     "it is a separate package, not installed by default (start this server with "
-    "`--with draftwright` to import it inside execute()). These tools are off by default from 0.4.0 and removed in "
-    "0.5.0.\n"
+    "`--with draftwright` to import it inside execute()). These tools are off by default from 0.4.0 "
+    "(serve them with `--disable-tool-groups none`) and removed in 0.5.0.\n"
 )
 
 

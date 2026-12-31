@@ -588,7 +588,7 @@ def register_experimental_tools() -> None:
 
 
 # Optional tool groups that a context-sensitive deployment can drop to slim the tool
-# surface (#367). Default keeps them — this is opt-OUT, so no existing workflow breaks.
+# surface (#367). The CLI drops "drawing" by default since 0.4.0 (#465); "none" keeps it.
 _TOOL_GROUPS = {
     "drawing": (
         "inspect_drawing",
@@ -649,6 +649,8 @@ def apply_tool_visibility(
     """
     remove: set[str] = set()
     for group in disabled_groups:
+        if group == "none":
+            continue
         if group not in _TOOL_GROUPS:
             print(
                 f"WARNING: unknown --disable-tool-groups value '{group}'; "
@@ -675,6 +677,8 @@ def apply_tool_visibility(
                 file=sys.stderr,
             )
         remove.update(existing - requested)
+        # A drawing tool asked for by name is served although its group is off.
+        remove.difference_update(requested.intersection(_TOOL_GROUPS["drawing"]))
     for name in remove:
         try:
             mcp.remove_tool(name)
@@ -1325,8 +1329,8 @@ BUILD123D-MCP WORKFLOW GUIDE
    `uv tool run --python 3.12 --with draftwright build123d-mcp@latest`. It then
    works inside execute() on live session geometry:
        execute("from draftwright import make_drawing; d = make_drawing(part)")
-   This server's drawing tools are deprecated: off by default from 0.4.0,
-   removed in 0.5.0 (#465).
+   This server's drawing tools are deprecated: off by default, removed in
+   0.5.0 (#465). To serve them until then: --disable-tool-groups none.
 
 11. IMPORTING EXTERNAL FILES
    After import_cad_file(), the shape is a named object — use render_view(objects="name")

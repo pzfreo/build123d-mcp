@@ -634,13 +634,8 @@ def test_mcp_lists_all_tools():
         "mesh_section",
         "mesh_holes",
         "inspect_part",
-        "inspect_drawing",
         "prepare_drawing",
         "crop_drawing",
-        "view_axes",
-        "lint_drawing",
-        "render_drawing",
-        "save_drawing_annotations",
         "find_holes",
         "find_bosses",
         "find_bored_bosses",
@@ -652,7 +647,6 @@ def test_mcp_lists_all_tools():
         "resolve",
         "script",
         "install_skill",
-        "suggest_view_layout",
         "analyze_printability",
     }
     # Experimental tools must NOT appear without the flag (#362).
@@ -685,22 +679,24 @@ def test_mcp_library_tools_present_with_library(tmp_path):
 
 
 @_skip_mcp_on_win
-def test_mcp_disable_tool_groups_slims_drawing():
-    # --disable-tool-groups drawing drops the 2D drawing suite; core tools stay (#367).
+@pytest.mark.parametrize(
+    "args, served",
+    [
+        ((), False),  # off by default since 0.4.0 (#465)
+        (("--disable-tool-groups", "none"), True),
+    ],
+)
+def test_mcp_drawing_tools_are_opt_in(args, served):
+    from build123d_mcp.server import _TOOL_GROUPS
+
     async def run(mcp):
         return _tool_names(await mcp.list_tools())
 
-    names = asyncio.run(_mcp_session(run, extra_args=("--disable-tool-groups", "drawing")))
-    drawing = {
-        "inspect_drawing",
-        "lint_drawing",
-        "render_drawing",
-        "view_axes",
-        "save_drawing_annotations",
-        "suggest_view_layout",
-    }
-    assert not (drawing & names)
-    assert "measure" in names and "render_view" in names
+    names = asyncio.run(_mcp_session(run, extra_args=args))
+    drawing = set(_TOOL_GROUPS["drawing"])
+    assert drawing & names == (drawing if served else set())
+    # Reading a supplied drawing is not drawing generation; it stays.
+    assert {"measure", "render_view", "prepare_drawing", "crop_drawing"} <= names
 
 
 @_skip_mcp_on_win

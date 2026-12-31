@@ -247,10 +247,11 @@ Part library file format (Python, any .py file under --library path):
     )
     parser.add_argument(
         "--disable-tool-groups",
-        default=os.environ.get("BUILD123D_DISABLE_TOOL_GROUPS", ""),
+        default=os.environ.get("BUILD123D_DISABLE_TOOL_GROUPS", "drawing"),
         help="Comma-separated optional tool groups to NOT register, to slim the tool "
         "surface for context-sensitive deployments (fleets, automated pipelines). "
-        "Currently: 'drawing' (the 2D drawing-authoring suite). The part-library tools "
+        "Currently: 'drawing' (the deprecated 2D drawing suite), which is off by default; "
+        "pass 'none' to serve it until it is removed in 0.5.0. The part-library tools "
         "auto-hide when no --library is set. Overrides BUILD123D_DISABLE_TOOL_GROUPS.",
     )
     parser.add_argument(

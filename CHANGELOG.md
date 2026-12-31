@@ -7,12 +7,15 @@
 - A plugin for Claude Code and Codex that installs the server and its skills together. The
   modelling skill now asks to be used for any CAD request, and to look for tools a client
   has not loaded yet (#450).
-- `--tools core` serves 19 general tools instead of all of them, cutting the tool
-  definitions a client loads by more than half. Add others by name, e.g.
-  `--tools core,design_audit`. All tools are still served by default (#421).
+- `--tools core` serves 19 general tools instead of the default 41, with 28 KB of tool
+  definitions instead of 51 KB. Add others by name, e.g. `--tools core,design_audit` (#421).
 
 ### Changed
 
+- The deprecated drawing tools are off by default, as announced: `inspect_drawing`,
+  `view_axes`, `lint_drawing`, `render_drawing`, `save_drawing_annotations` and
+  `suggest_view_layout`. `--disable-tool-groups none` serves them until 0.5.0 removes them.
+  Reading a supplied drawing (`prepare_drawing`, `crop_drawing`) is unaffected (#465).
 - `inspect_features` and `diff_step` use `specify-pmi` 0.6, the new name of `specify-core`.
   Comparing plates with many holes is much faster (144 holes: about 70 s before, 9 s now);
   smaller parts can take a few seconds longer. More curved changes are matched to a feature
