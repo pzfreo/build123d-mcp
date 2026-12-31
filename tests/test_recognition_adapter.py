@@ -1,4 +1,4 @@
-"""specify-core adapter: face indices map to live faces only when proven."""
+"""specify-pmi adapter: face indices map to live faces only when proven."""
 
 import pytest
 from build123d import Box, Cylinder, Pos, Rot
@@ -58,7 +58,7 @@ def test_byte_load_is_path_equivalent_and_cached_without_temporary_files(monkeyp
     from collections import OrderedDict
 
     from build123d import export_step
-    from specify_core import api
+    from specify_pmi import api
 
     from build123d_mcp.tools._recognition import analysis_from_bytes
 

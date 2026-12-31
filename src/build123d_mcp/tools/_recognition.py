@@ -326,7 +326,7 @@ def _instance_geometry(data: bytes):
 
 
 def analysis_from_bytes(data: bytes, cache: OrderedDict | None = None) -> Analysis:
-    from specify_core import api
+    from specify_pmi import api
 
     digest = hashlib.sha256(data).hexdigest()
     if cache is not None and digest in cache:

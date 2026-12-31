@@ -296,23 +296,23 @@ def _bind_references(value, before, after, side="new"):
 
 
 def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
-    """Compare STEP paths or session objects with specify-core and analytic faces.
+    """Compare STEP paths or session objects with specify-pmi and analytic faces.
 
     Reports adapted/orphaned/new features plus bare plane offsets and tangential
     moves. Counts are exact; expanded lists are bounded. render=True includes
-    specify-core's overlay from the same comparison. A registered name
+    specify-pmi's before/after picture from the same comparison. A registered name
     wins over an identical path string. Feature ids include their STEP digest.
-    The overlay adds little time next to recognition, but neither has its own
+    The picture adds little time next to recognition, but neither has its own
     deadline: a part whose recognition is very slow can exhaust the worker
     budget and lose the session, with or without render.
     """
     try:
-        from specify_core import api
+        from specify_pmi import api
 
         before = resolve_analysis(session, old)
         after = resolve_analysis(session, new)
-        # Preserve the CLI overlay's 900-pixel width.
-        comparison = api.diff(before.loaded, after.loaded, image_width=900 if render else None)
+        # The CLI's width: before and after side by side, 900 px each.
+        comparison = api.diff(before.loaded, after.loaded, image_width=1824 if render else None)
         report = comparison["report"]
         report["measures"] = {"old": before.measures, "new": after.measures}
         for feature in report.get("features", []):
@@ -342,7 +342,7 @@ def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
         # criteria. Keep structural feature changes, measures and PMI facts.
         result = {
             key: _bounded(_bind_references(report[key], before, after))
-            for key in ("features", "measures", "pmi", "problems")
+            for key in ("features", "measures", "pmi")
             if key in report
         }
         result["feature_changes_count"] = len(report.get("features", []))

@@ -25,7 +25,7 @@ def featured_session():
 
 
 def test_summary_and_family_query_reuse_content(featured_session, monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     calls = []
     for name in ("load", "analyse"):
@@ -204,7 +204,7 @@ def test_translated_fillet_record_point_is_in_caller_frame(tmp_path):
 
 
 def test_inventory_never_uses_diff_for_measures(featured_session, monkeypatch, tmp_path):
-    from specify_core import api
+    from specify_pmi import api
 
     def forbidden(*args, **kwargs):
         pytest.fail("inventory must not run a self-diff")
@@ -254,7 +254,7 @@ def test_rotated_record_fields_are_transformed_or_dropped():
 
 def test_rotated_part_drops_product_projection_fields(tmp_path):
     from build123d import Align, RegularPolygon, extrude
-    from specify_core import api
+    from specify_pmi import api
 
     part = Box(40, 40, 8) + Pos(0, 0, 4) * extrude(RegularPolygon(8, 6), amount=7)
     part -= Pos(12, 0, 4) * Box(4, 8, 3, align=(Align.CENTER, Align.CENTER, Align.MAX))

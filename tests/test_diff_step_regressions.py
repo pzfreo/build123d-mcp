@@ -18,13 +18,13 @@ def curved_case(case):
     if case == "rotated":
         old = Box(40, 30, 10) - Pos(6, 3, 0) * Cylinder(2, 12)
         return old, Rot(0, 0, 90) * old, (1, 1)
-    # A reoriented rectangular part exercises the ambiguous fillet match from
-    # the review. An axis-aligned resize has uniquely adapted fillets instead.
+    # A reoriented rectangular part: specify-pmi 0.6 pairs the resized fillets
+    # across the turn, so none is left as an unclaimed curved face.
     box = Box(20, 30, 10)
     return (
         fillet(box.edges().filter_by(Axis.Z), 2),
         Rot(0, 0, 90) * fillet(box.edges().filter_by(Axis.Z), 3),
-        (0, 4),
+        (0, 0),
     )
 
 
@@ -77,7 +77,7 @@ def test_curved_faces_preserve_part4_accounting(case):
 
 
 def test_identical_content_counts_all_faces_independently_of_upstream(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     original = api.diff
 

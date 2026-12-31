@@ -75,7 +75,7 @@ def test_hole_resize_adapted_dimensions_and_claimed_face_not_duplicated():
 
 
 def test_recursive_verdict_stripping_and_response_bound(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     original = api.diff
 
@@ -94,7 +94,7 @@ def test_recursive_verdict_stripping_and_response_bound(monkeypatch):
 
 
 def test_second_diff_reuses_baseline_load_and_analysis(monkeypatch, tmp_path):
-    from specify_core import api
+    from specify_pmi import api
 
     s = pair(Box(30, 30, 10) - Cylinder(3, 12), Box(30, 30, 10) - Cylinder(4, 12))
     path = tmp_path / "old.step"
@@ -145,10 +145,10 @@ def test_real_api_overlay_returns_png_and_bounded_report():
 
 
 def test_render_failure_is_clear_and_no_fabricated_image(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     def unavailable(*args, **kwargs):
-        assert kwargs["image_width"] == 900
+        assert kwargs["image_width"] == 1824
         raise ValueError("native image rendering unavailable")
 
     monkeypatch.setattr(api, "diff", unavailable)
@@ -275,7 +275,7 @@ def test_rotated_revision_motion_uses_caller_frame(tmp_path):
 
 
 def test_many_feature_changes_preserve_complete_independent_sections(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     original = api.diff
     expected = {}
@@ -291,7 +291,7 @@ def test_many_feature_changes_preserve_complete_independent_sections(monkeypatch
             }
             for _ in range(500)
         ]
-        out["report"]["problems"] = {"added": ["keep this independent finding"], "resolved": []}
+        out["report"]["pmi"] = {"items": ["keep this independent finding"]}
         return out
 
     monkeypatch.setattr(api, "diff", crowded)
@@ -304,7 +304,7 @@ def test_many_feature_changes_preserve_complete_independent_sections(monkeypatch
         assert set(report["measures"][side]) == {"volume", "area", "min", "max", "faces"}
         for key in ("volume", "area", "min", "max", "faces"):
             assert report["measures"][side][key] == pytest.approx(expected[side][key], abs=1e-5)
-    assert report["problems"] == {"added": ["keep this independent finding"], "resolved": []}
+    assert report["pmi"] == {"items": ["keep this independent finding"]}
     assert report["features_truncated"]["total"] == 500
     assert report["features_truncated"]["shown"] < 500
     assert report["features"][-1]["omitted"] == 500 - report["features_truncated"]["shown"]
@@ -340,7 +340,7 @@ def test_shortened_top_filleted_boss_reports_full_height():
 
 
 def test_overlay_reuses_the_single_comparison_and_loaded_handles(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     session = pair(Box(30, 30, 10) - Cylinder(3, 12), Box(30, 30, 10) - Cylinder(4, 12))
     before = resolve_analysis(session, "old")
@@ -356,11 +356,11 @@ def test_overlay_reuses_the_single_comparison_and_loaded_handles(monkeypatch):
     monkeypatch.setattr(api, "diff", counted)
     result = diff_step(session, "old", "new", render=True)
     assert result["png"].startswith(b"\x89PNG\r\n\x1a\n")
-    assert calls == [{"image_width": 900}]
+    assert calls == [{"image_width": 1824}]
 
 
 def test_unclaimed_sphere_resize_uses_native_face_report(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     original = api.diff
     native = {}
@@ -371,21 +371,22 @@ def test_unclaimed_sphere_resize_uses_native_face_report(monkeypatch):
         return out
 
     monkeypatch.setattr(api, "diff", capture)
-    session = pair(Sphere(10), Sphere(11))
+    # A dimple: a whole sphere is recognised as a turned body and claimed.
+    block = Box(40, 30, 10)
+    session = pair(block - Pos(8, 5, 5) * Sphere(5), block - Pos(8, 5, 5) * Sphere(6))
     identical = json.loads(diff_step(session, "old", "old"))
-    assert identical["unchanged_faces"] == 1
+    assert identical["unchanged_faces"] == 7
     assert identical["unclaimed_face_changes"]["removed_count"] == 0
     assert identical["unclaimed_face_changes"]["added_count"] == 0
     report = json.loads(diff_step(session, "old", "new"))
     assert report["features"] == []
-    assert len(native["other_faces"]) == 1
-    change = native["other_faces"][0]
+    (change,) = (face for face in native["other_faces"] if face["kind"] == "other")
     assert change["class"] == "adapted"
     unclaimed = report["unclaimed_face_changes"]
     assert unclaimed["removed_count"] == unclaimed["added_count"] == 1
     # Spheres are native "other" surfaces: the public descriptors expose
     # their area, not a sphere radius.
     assert unclaimed["removed"][0]["kind"] == unclaimed["added"][0]["kind"] == "other"
-    assert unclaimed["removed"][0]["area"] == pytest.approx(4 * math.pi * 10**2)
-    assert unclaimed["added"][0]["area"] == pytest.approx(4 * math.pi * 11**2)
+    assert unclaimed["removed"][0]["area"] == pytest.approx(2 * math.pi * 5**2)
+    assert unclaimed["added"][0]["area"] == pytest.approx(2 * math.pi * 6**2)
     assert [unclaimed[side][0]["area"] for side in ("removed", "added")] == change["area"]

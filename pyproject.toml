@@ -23,12 +23,12 @@ classifiers = [
 dependencies = [
     "mcp>=2,<3",
     # build123d is pre-1.0 and 0.x minor bumps may break the API.
-    # CI tests 0.10, 0.11 and 0.13 (0.13 runs on OCP 8; 0.12 shares 0.11's
+    # CI tests 0.11 and 0.13 (0.13 runs on OCP 8; 0.12 shares 0.11's
     # OCP 7.9 stack). Bump deliberately.
-    "build123d>=0.10,<0.14",
+    "build123d>=0.11,<0.14",
     # 0.11 switched build123d's OCP dependency to cadquery-ocp-novtk, which no
     # longer pulls VTK transitively. render.py drives VTK directly, so VTK must
-    # be declared explicitly. Harmless on 0.10 (cadquery-ocp already provides it).
+    # be declared explicitly.
     "vtk>=9.3",
     "bd_warehouse",
     # SVG → PNG rasterisation for 2D drawing review (render_view path).
@@ -41,7 +41,7 @@ dependencies = [
     # Import name remains `build123d_drafting` (install name ≠ import name).
     "build123d-drafting-helpers>=0.10.0",
     # Stateless STEP feature inspection and revision diffing.
-    "specify-core>=0.1.16,<0.2",
+    "specify-pmi>=0.6,<0.7",
     "defusedxml>=0.7.1",
     "augura>=0.1.8",
     "scipy",
@@ -54,10 +54,8 @@ http = ["uvicorn"]
 [tool.uv]
 # build123d 0.11 pulls cadquery-ocp-novtk>=7.9; that resolves to 7.9.3.1.1, whose
 # macOS wheel is broken (ships no OCP.GccEnt module → build123d fails to import).
-# 7.9.3.1 is intact. Constrain away from the bad build — a *constraint* only bites
-# when novtk is actually in the resolution (build123d 0.11), so the build123d 0.10
-# matrix, which uses cadquery-ocp instead, is untouched. Remove when upstream fixes
-# or yanks 7.9.3.1.1.
+# 7.9.3.1 is intact. Constrain away from the bad build. Remove when upstream fixes or
+# yanks 7.9.3.1.1.
 constraint-dependencies = ["cadquery-ocp-novtk!=7.9.3.1.1"]
 
 [project.urls]
