@@ -15,7 +15,7 @@
   removed them.
 
 - `measure()` lists at most 60 rows in `face_inventory` and totals the remaining faces per
-  type as `faces_folded`. `measure(shape)` inside `execute()` still returns every row (#437).
+  type as `faces_folded`, with cylinder counts by diameter. `measure(shape)` inside `execute()` still returns every row (#437).
 - `inspect_features` takes `offset`, and a truncated result gives `next_offset`, so features
   past the first page can be reached. Face descriptors are capped at about 32 KB including
   the generated example, unless a single feature is larger than that (#473).
@@ -23,7 +23,8 @@
 ### Fixed
 
 - `session_state()` straight after importing a large file could time out after 10 seconds
-  and lose the session. It now has 60 seconds (#296).
+  and lose the session. It now has 60 seconds, or `--exec-timeout` if longer, and measures
+  each shape once instead of up to three times (#296).
 
 ### Removed
 

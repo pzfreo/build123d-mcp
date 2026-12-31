@@ -2558,9 +2558,38 @@ def test_measure_inventory_is_capped_but_accounts_for_every_face(session, monkey
     assert sum(f.get("count", 1) for f in rows) == 90 + 140 + 1 + 5
     folded = {f["of"]: f for f in rows if f["type"] == "faces_folded"}
     assert folded["BSpline"]["count"] == 80
+    assert "faces_by_diameter" not in folded["Plane"]
     # The helper inside execute() is not capped.
     result = execute_code(session, "print(len(measure(result)['face_inventory']))")
     assert str(len(faces)) in result
+
+
+def test_capped_inventory_still_reports_every_hole_diameter():
+    from build123d_mcp.tools.measure import _cap_inventory
+
+    rows = [{"type": "Cylinder", "area": 900.0 + i, "diameter": 20.0 + i} for i in range(60)]
+    rows.append({"type": "Cylinder", "area": 5.0, "diameter": 3.0, "count": 4})
+    (folded,) = (f for f in _cap_inventory(rows) if f["type"] == "faces_folded")
+    assert folded["faces_by_diameter"] == {"3.0": 4}
+    many = _cap_inventory(
+        [{"type": "Cylinder", "area": 1.0, "diameter": float(i)} for i in range(200)]
+    )
+    assert len(many[-1]["faces_by_diameter"]) == 40
+    assert many[-1]["diameters_omitted"] == 100
+
+
+def test_session_state_measures_each_shape_once(session, monkeypatch):
+    from build123d_mcp.tools import diff
+    from build123d_mcp.tools.session_state import session_state
+
+    execute_code(session, "part = Box(10, 10, 10); show(part, 'part')")
+    calls = []
+    original = diff._shape_diag
+    monkeypatch.setattr(diff, "_shape_diag", lambda s: calls.append(s) or original(s))
+    state = json.loads(session_state(session))
+    assert len(calls) == 1
+    assert state["current_shape"] == state["objects"]["part"]
+    assert state["variables"]["part"]["volume"] == 1000.0
 
 
 def test_measure_density_reports_mass(session):
