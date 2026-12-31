@@ -9,10 +9,10 @@ Two layers applied before exec() is called:
 Timeout is enforced by the caller via SIGALRM (Session) or by killing the
 worker process (WorkerSession).
 
-This is not a complete sandbox. The AST check blocks the most common
-subclass-traversal escape paths (dunder attribute access, getattr/vars/dir)
-but ctypes, C extensions, and build123d internals are not further restricted.
-The goal is to raise the bar against realistic prompt-injection payloads.
+This is not a security boundary. It catches accidental use of the filesystem,
+network and shell, and turns it into a clear error. Code that sets out to escape
+can (see "Known limitations" in security.md), so untrusted input needs a
+container or VM around the server.
 """
 
 import ast

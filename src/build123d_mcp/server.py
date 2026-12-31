@@ -38,8 +38,8 @@ parts, incl. from technical drawings), build123d://skill/edit (modify an
 existing model), and build123d://skill/repair (repair a solid that fails the
 validity gate); install any into the project with install_skill(). Engineering
 drawings have moved to draftwright (https://github.com/pzfreo/draftwright),
-which publishes its own skill; it is importable inside execute(), so a drawing
-is built from live session geometry without leaving the session.
+a separate package that is not installed by default. Once added to this server's
+environment (--with draftwright) it imports inside execute(); version() shows it.
 """
 
 # --- MCP tool annotations (#368) --------------------------------------------- #
@@ -522,8 +522,9 @@ def suggest_spec(object_name: str = "") -> str:
 _DRAWING_MOVED = (
     "NOTE — this drawing tool is DEPRECATED and moves to draftwright "
     "(https://github.com/pzfreo/draftwright): off by default from 0.4.0, removed in 0.5.0 "
-    "(#465). draftwright is already importable inside execute(), so a drawing can be built "
-    "from live session geometry without leaving the session:\n"
+    "(#465). It is a separate AGPL-3.0 package and is not installed by default; version() shows "
+    "whether it is present. To add it, start the server with `uv tool run --python 3.12 "
+    "--with draftwright build123d-mcp@latest`. It then works on live session geometry:\n"
     '  execute("from draftwright import make_drawing; d = make_drawing(part)")\n'
 )
 
@@ -1158,7 +1159,7 @@ def last_error() -> str:
 
 @mcp.tool(annotations=_READ_ONLY)
 def version() -> str:
-    """Return the installed versions of the build123d-mcp server, its key dependencies (build123d, build123d-drafting-helpers), and the companion packages importable inside execute() (bd_warehouse for threads/fasteners/gears/bearings, augura for printability analysis). Use this to confirm which server build is running — e.g. to check whether a feature or fix is present, or whether the client is talking to a stale install."""
+    """Return the installed versions of the build123d-mcp server, its key dependencies (build123d, build123d-drafting-helpers), the companion packages importable inside execute() (bd_warehouse for threads/fasteners/gears/bearings, augura for printability analysis), whether the optional draftwright package is installed, and the Python interpreter execute() runs on. Use this to confirm which server build is running — e.g. to check whether a feature or fix is present, or whether the client is talking to a stale install."""
     # Computed in-process (pure importlib.metadata, same venv as the worker), so
     # it still answers when the worker subprocess is down — exactly the stale /
     # broken-install case this tool exists to diagnose.
@@ -1279,8 +1280,10 @@ BUILD123D-MCP WORKFLOW GUIDE
 
    For a multi-view engineering drawing, use draftwright
    (https://github.com/pzfreo/draftwright) — it owns drawing generation and
-   publishes its own skill. It is importable inside execute(), so the drawing is
-   built from live session geometry rather than an exported file:
+   publishes its own skill. It is a separate AGPL-3.0 package, not installed by
+   default: version() shows whether it is present. To add it, start the server with
+   `uv tool run --python 3.12 --with draftwright build123d-mcp@latest`. It then
+   works inside execute() on live session geometry:
        execute("from draftwright import make_drawing; d = make_drawing(part)")
    This server's drawing tools are deprecated: off by default from 0.4.0,
    removed in 0.5.0 (#465).
@@ -1335,7 +1338,7 @@ def build123d_selectors_cookbook() -> str:
 @mcp.resource(
     "build123d://drafting",
     mime_type="text/plain",
-    description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; importable inside execute(). Code-first 2D engineering drawings cookbook: project a 3D part to a 2D view, dimension with ExtensionLine/DimensionLine, add tolerances, compose a TechnicalDrawing title block, multi-view sheet layout, hole-table pattern, export to DXF/SVG.",
+    description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; a separate package, not installed by default. Code-first 2D engineering drawings cookbook: project a 3D part to a 2D view, dimension with ExtensionLine/DimensionLine, add tolerances, compose a TechnicalDrawing title block, multi-view sheet layout, hole-table pattern, export to DXF/SVG.",
 )
 def build123d_drafting_cookbook() -> str:
     """build123d 2D drafting cookbook — code-first engineering drawings."""
@@ -1347,7 +1350,7 @@ def build123d_drafting_cookbook() -> str:
 @mcp.resource(
     "build123d://drafting-api",
     mime_type="text/plain",
-    description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; importable inside execute(). Auto-generated API reference for build123d-drafting-helpers: exact signatures and one-line descriptions for every public class (Dimension, Leader, TitleBlock, Drawing, ...) and function, generated from the installed library so it always matches what execute() imports.",
+    description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; a separate package, not installed by default. Auto-generated API reference for build123d-drafting-helpers: exact signatures and one-line descriptions for every public class (Dimension, Leader, TitleBlock, Drawing, ...) and function, generated from the installed library so it always matches what execute() imports.",
 )
 def build123d_drafting_api() -> str:
     """build123d-drafting-helpers API reference — generated from the installed library."""
@@ -1452,7 +1455,7 @@ def suggest_view_layout(
 @mcp.resource(
     "build123d://skill/drawing",
     mime_type="text/plain",
-    description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; importable inside execute(). The b123d-drawing engineering workflow skill: step-by-step guide for creating multi-view engineering drawings from build123d geometry (views, scale, annotation, lint, SVG/DXF/PDF export).",
+    description="DEPRECATED (#465) — moving to draftwright (https://github.com/pzfreo/draftwright), which owns drawing generation and publishes its own skill; a separate package, not installed by default. The b123d-drawing engineering workflow skill: step-by-step guide for creating multi-view engineering drawings from build123d geometry (views, scale, annotation, lint, SVG/DXF/PDF export).",
 )
 def build123d_drawing_skill() -> str:
     """b123d-drawing engineering workflow skill."""

@@ -158,6 +158,12 @@ workspace, the config looks like this:
 }
 ```
 
+### Security
+
+The assistant runs Python on your machine through this server. The built-in checks
+catch accidents; they are not a security boundary. If you work with files or
+prompts you don't trust, run the server in a container. See [security.md](security.md).
+
 ## First Test Prompt
 
 Once your AI app is connected to the server, ask your assistant something

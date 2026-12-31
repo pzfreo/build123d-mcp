@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.3.97
+
+### Fixed
+
+- The server said draftwright was importable inside `execute()`, but it is a separate
+  package that is not installed by default. The guidance now says so and gives the
+  `--with draftwright` command, and `version()` reports whether it is installed and
+  which Python interpreter is in use (#475).
+- Importing a package that is allowed but not installed now returns
+  `failure_class: module_missing` with the fix, instead of `unknown`.
+- `security.md` said the known sandbox escapes needed the blocked `getattr`. They do
+  not: `operator.attrgetter` works (#314). It now states that the checks are not a
+  security boundary and recommends a container for untrusted input.
+
 ## v0.3.96
 
 ### Fixed
