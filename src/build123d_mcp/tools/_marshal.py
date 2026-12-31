@@ -2,8 +2,7 @@
 
 ``render_view`` and ``render_drawing`` route through the worker and get back a
 plain ``dict``; turning that into a ``list[ImageContent | TextContent]`` (with
-tempfile fallback for the ``[SEND: …]`` delivery markers) is the only real
-business logic left in those tool wrappers. Kept here so ``server.py`` stays
+tempfile fallback for file delivery) is the only real business logic left in those tool wrappers. Kept here so ``server.py`` stays
 registration-only.
 """
 
@@ -13,14 +12,23 @@ import tempfile
 
 from mcp.types import ImageContent, TextContent
 
+# Opt-in (--send-markers): add a ``[SEND: <path>]`` line for clients that deliver
+# files by path. Off by default because other clients just see noise (#289).
+SEND_MARKERS: bool = False
+
+
+def _file_text(label: str, path: str) -> TextContent:
+    text = f"{label} saved: {path}"
+    return TextContent(type="text", text=f"{text}\n[SEND: {path}]" if SEND_MARKERS else text)
+
 
 def marshal_render_view(result: dict) -> list:
     contents: list = []
 
     # Helper: prefer the user-requested save_to path (in result["<fmt>_path"])
     # over a fresh tempfile. When save_to is set, render_view has already
-    # written the file at the requested path; we just need a path to deliver
-    # via the [SEND:] marker. When save_to is empty, fall back to a tempfile.
+    # written the file at the requested path. When save_to is empty, fall back
+    # to a tempfile.
     def _path_for(key: str, suffix: str) -> str:
         saved = result.get(f"{key}_path")
         if saved:
@@ -32,7 +40,6 @@ def marshal_render_view(result: dict) -> list:
         return p
 
     if "png" in result:
-        path = _path_for("png", ".png")
         contents.append(
             ImageContent(
                 type="image",
@@ -40,22 +47,17 @@ def marshal_render_view(result: dict) -> list:
                 mime_type="image/png",
             )
         )
-        contents.append(TextContent(type="text", text=f"[SEND: {path}]"))
+        # The image is already delivered inline, so write a file only if asked.
+        if result.get("png_path") or SEND_MARKERS:
+            contents.append(_file_text("PNG", _path_for("png", ".png")))
 
     if "svg" in result:
-        path = _path_for("svg", ".svg")
-        contents.append(TextContent(type="text", text=f"[SEND: {path}]"))
+        contents.append(_file_text("SVG", _path_for("svg", ".svg")))
 
-    # DXF is a CAD interchange format, not an image — emit only the file marker
-    # so clients deliver the file without the ImageContent base64 round-trip.
+    # DXF is a CAD interchange format, not an image — return only the path,
+    # without the ImageContent base64 round-trip.
     if "dxf" in result:
-        path = _path_for("dxf", ".dxf")
-        contents.append(
-            TextContent(
-                type="text",
-                text=f"DXF saved: {path}\n[SEND: {path}]",
-            )
-        )
+        contents.append(_file_text("DXF", _path_for("dxf", ".dxf")))
     if result.get("fallback"):
         contents.append(TextContent(type="text", text=result["fallback"]))
     if result.get("png_error"):
@@ -82,9 +84,8 @@ def marshal_render_drawing(result: dict, svg_path: str, save_to: str) -> list:
 
     contents: list = []
     if "png" in result:
-        if save_to and result.get("png_path"):
-            path = result["png_path"]
-        else:
+        path = result.get("png_path") if save_to else None
+        if not path and SEND_MARKERS:
             fd, path = tempfile.mkstemp(suffix=".png", prefix="build123d_drawing_")
             os.close(fd)
             with open(path, "wb") as f:
@@ -96,7 +97,8 @@ def marshal_render_drawing(result: dict, svg_path: str, save_to: str) -> list:
                 mime_type="image/png",
             )
         )
-        contents.append(TextContent(type="text", text=f"[SEND: {path}]"))
+        if path:
+            contents.append(_file_text("PNG", path))
         contents.append(
             TextContent(
                 type="text",

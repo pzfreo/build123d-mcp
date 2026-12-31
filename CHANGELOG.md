@@ -2,6 +2,15 @@
 
 ## v0.3.97
 
+### Changed
+
+- `render_view`, `render_drawing` and `diff_step` no longer add `[SEND: <path>]` lines.
+  PNGs are returned inline and written to disk only with `save_to`; SVG and DXF report
+  `SVG saved: <path>` / `DXF saved: <path>`. Clients that rely on the markers can turn
+  them back on with `--send-markers` or `BUILD123D_SEND_MARKERS=1` (#289).
+- `render_view` accepts `back` as well as `rear`, and its description states where each
+  view's camera sits and which way `azimuth` and `elevation` move it (#435).
+
 ### Fixed
 
 - The server said draftwright was importable inside `execute()`, but it is a separate

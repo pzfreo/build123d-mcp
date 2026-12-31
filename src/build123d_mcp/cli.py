@@ -132,6 +132,13 @@ Part library file format (Python, any .py file under --library path):
         "Implies --allow-all-imports. Overrides BUILD123D_NO_SANDBOX env var.",
     )
     parser.add_argument(
+        "--send-markers",
+        action="store_true",
+        default=os.environ.get("BUILD123D_SEND_MARKERS", "").lower() in ("1", "true", "yes"),
+        help="Add a '[SEND: <path>]' line to render results, for clients that deliver "
+        "files by path. Overrides BUILD123D_SEND_MARKERS env var.",
+    )
+    parser.add_argument(
         "--exec-timeout",
         metavar="SECONDS",
         type=int,
@@ -345,6 +352,11 @@ Part library file format (Python, any .py file under --library path):
             _sec.ALLOW_ALL_IMPORTS = True
         if extra_imports:
             _sec.EXTRA_ALLOWED_IMPORTS.update(extra_imports)
+
+    if args.send_markers:
+        from build123d_mcp.tools import _marshal
+
+        _marshal.SEND_MARKERS = True
 
     session_cls = InProcessSession if args.in_process else WorkerSession
     session_kwargs: dict = {

@@ -639,9 +639,33 @@ def test_render_view_all_directions(session):
 
 def test_render_view_baseline_direction_aliases(session):
     execute_code(session, "result = Box(10, 20, 30)")
-    for direction in ("bottom", "rear", "left", "right"):
+    for direction in ("bottom", "rear", "back", "left", "right"):
         out = render_view(session, direction)
         assert out["png"][:8] == PNG_MAGIC, f"alias '{direction}' did not return valid PNG"
+
+
+def test_render_view_documented_camera_positions():
+    """The baselines and rotation signs stated in render_view's description (#435)."""
+    import math
+
+    from build123d import Box
+
+    from build123d_mcp.tools.render import _viewport_origin_for
+
+    def camera(direction, azimuth=0.0, elevation=0.0):
+        origin, _, _ = _viewport_origin_for(
+            direction, [("b", Box(1, 1, 1), None)], azimuth, elevation
+        )
+        return pytest.approx([c / math.hypot(*origin) for c in origin], abs=1e-3)
+
+    corner = 1 / math.sqrt(3)
+    assert [0, 0, 1] == camera("top")
+    assert [0, -1, 0] == camera("front")
+    assert [1, 0, 0] == camera("side")
+    assert [corner, corner, corner] == camera("iso")
+    assert [corner, corner, -corner] == camera("iso", elevation=-70.529)
+    assert [0.5, -math.sqrt(3) / 2, 0] == camera("front", azimuth=30)
+    assert [0, -math.sqrt(3) / 2, 0.5] == camera("front", elevation=30)
 
 
 def test_render_view_invalid_direction(session):

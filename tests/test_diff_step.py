@@ -166,8 +166,6 @@ def test_compare_shape_error_names_replacement():
 
 
 def test_server_overlay_uses_render_view_image_delivery(monkeypatch):
-    import os
-
     from build123d_mcp import server
 
     class Proxy:
@@ -179,13 +177,7 @@ def test_server_overlay_uses_render_view_image_delivery(monkeypatch):
     contents = server.diff_step("old", "new", render=True)
     assert json.loads(contents[0].text) == {"features": []}
     assert contents[1].type == "image" and contents[1].mime_type == "image/png"
-    marker = contents[2].text
-    assert marker.startswith("[SEND: ")
-    path = marker[len("[SEND: ") : -1]
-    try:
-        assert os.path.isfile(path)
-    finally:
-        os.unlink(path)
+    assert len(contents) == 2
 
 
 def test_off_center_hole_resize_changes_host_boundaries_without_planar_motion():
