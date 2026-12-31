@@ -28,7 +28,7 @@ def _build123d_public_names() -> set[str]:
 _BUILD123D_NAMES: set[str] | None = None
 
 
-def _namespace_summary(namespace: dict) -> dict:
+def _namespace_summary(namespace: dict, seen: dict) -> dict:
     global _BUILD123D_NAMES
     if _BUILD123D_NAMES is None:
         _BUILD123D_NAMES = _build123d_public_names()
@@ -53,7 +53,9 @@ def _namespace_summary(namespace: dict) -> dict:
             typ = type(val).__name__
             if _shape_cls is not None and isinstance(val, _shape_cls):
                 try:
-                    result[name] = {"type": typ, "volume": round(val.volume, 4)}  # type: ignore[attr-defined]
+                    known = seen.get(id(val))
+                    volume = known["volume"] if known else round(val.volume, 4)  # type: ignore[attr-defined]
+                    result[name] = {"type": typ, "volume": volume}
                 except Exception:
                     result[name] = {"type": typ}
             elif isinstance(val, (list, tuple)):
@@ -76,9 +78,10 @@ def _namespace_summary(namespace: dict) -> dict:
 
 
 def session_state(session) -> str:
-    state = _collect(session.current_shape, session.objects)
+    seen: dict = {}
+    state = _collect(session.current_shape, session.objects, seen)
     state["snapshots"] = list(session.snapshots.keys())
-    state["variables"] = _namespace_summary(session.namespace)
+    state["variables"] = _namespace_summary(session.namespace, seen)
     state["geometry_refs"] = dict(getattr(session, "geometry_refs", {}))
     state["source_provenance"] = getattr(session, "source_provenance", None)
     return json.dumps(state, indent=2)

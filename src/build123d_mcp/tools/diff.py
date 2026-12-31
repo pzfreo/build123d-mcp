@@ -9,16 +9,25 @@ def _shape_diag(shape) -> dict:
     }
 
 
-def _collect(current_shape, objects: dict) -> dict:
+def _collect(current_shape, objects: dict, seen: dict | None = None) -> dict:
+    """Describe each shape. ``seen`` maps id(shape) to its description, so that
+    one registered under several names is measured once (slow on big imports)."""
+    seen = {} if seen is None else seen
+
+    def describe(shape) -> dict:
+        if id(shape) not in seen:
+            seen[id(shape)] = _shape_diag(shape)
+        return seen[id(shape)]
+
     result: dict = {"current_shape": None, "objects": {}}
     if current_shape is not None:
         try:
-            result["current_shape"] = _shape_diag(current_shape)
+            result["current_shape"] = describe(current_shape)
         except Exception as e:
             result["current_shape"] = {"error": str(e)}
     for name, shape in objects.items():
         try:
-            result["objects"][name] = _shape_diag(shape)
+            result["objects"][name] = describe(shape)
         except Exception as e:
             result["objects"][name] = {"error": str(e)}
     return result

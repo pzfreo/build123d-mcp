@@ -86,3 +86,22 @@ def test_byte_load_is_path_equivalent_and_cached_without_temporary_files(monkeyp
     assert api.analyse(actual.loaded) == expected
     assert analysis_from_bytes(data, cache) is actual
     assert len(calls) == 1
+
+
+def test_a_face_that_cannot_be_measured_is_refused_clearly(monkeypatch):
+    """Some converters write a cylinder bounded by one circle; specify then drops
+    its features, and a partial result would look complete."""
+    from specify_pmi import api
+
+    original = api.analyse
+
+    def unmeasured(loaded):
+        document = original(loaded)
+        document["unmeasured_faces"] = [
+            {"face": 6, "detail": "face 6's area and centroid cannot be computed (why): left out"}
+        ]
+        return document
+
+    monkeypatch.setattr(api, "analyse", unmeasured)
+    with pytest.raises(ValueError, match="face 6's area and centroid cannot be computed. Feat"):
+        build_evidence(Box(10, 10, 10))
