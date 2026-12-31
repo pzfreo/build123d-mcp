@@ -135,7 +135,7 @@ Part library file format (Python, any .py file under --library path):
         "--send-markers",
         action="store_true",
         default=os.environ.get("BUILD123D_SEND_MARKERS", "").lower() in ("1", "true", "yes"),
-        help="Add a '[SEND: <path>]' line to render results, for clients that deliver "
+        help="Give rendered files as '[SEND: <path>]', for clients that deliver "
         "files by path. Overrides BUILD123D_SEND_MARKERS env var.",
     )
     parser.add_argument(

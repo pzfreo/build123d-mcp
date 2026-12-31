@@ -19,7 +19,11 @@ SEND_MARKERS: bool = False
 
 def _file_text(label: str, path: str) -> TextContent:
     text = f"{label} saved: {path}"
-    return TextContent(type="text", text=f"{text}\n[SEND: {path}]" if SEND_MARKERS else text)
+    if SEND_MARKERS:
+        # Exactly what clients of the marker received before it became opt-in.
+        marker = f"[SEND: {path}]"
+        text = f"{text}\n{marker}" if label == "DXF" else marker
+    return TextContent(type="text", text=text)
 
 
 def marshal_render_view(result: dict) -> list:

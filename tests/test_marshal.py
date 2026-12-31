@@ -33,8 +33,8 @@ def test_marshal_render_drawing_png_to_tempfile(monkeypatch):
     assert out[0].mime_type == "image/png"
     assert out[0].data == base64.b64encode(_PNG).decode()
 
-    sent = out[1].text.split("[SEND: ")[1][:-1]
-    assert out[1].text == f"PNG saved: {sent}\n[SEND: {sent}]"
+    assert out[1].text.startswith("[SEND: ")
+    sent = out[1].text[len("[SEND: ") : -1]
     assert os.path.basename(sent).startswith("build123d_drawing_")
     assert os.path.isfile(sent)
     os.unlink(sent)
@@ -72,5 +72,8 @@ def test_saved_path_is_reported_and_marker_is_opt_in(monkeypatch, fmt, markers):
     monkeypatch.setattr(_marshal, "SEND_MARKERS", markers)
     path = f"/tmp/part.{fmt}"
     text = marshal_render_view({fmt: _PNG, f"{fmt}_path": path})[-1].text
-    assert text.splitlines()[0] == f"{fmt.upper()} saved: {path}"
-    assert (f"[SEND: {path}]" in text) is markers
+    saved, marker = f"{fmt.upper()} saved: {path}", f"[SEND: {path}]"
+    if not markers:
+        assert text == saved
+    else:  # the exact text sent before the marker became opt-in
+        assert text == (f"{saved}\n{marker}" if fmt == "dxf" else marker)

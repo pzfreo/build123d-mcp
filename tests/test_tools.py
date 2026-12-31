@@ -666,6 +666,10 @@ def test_render_view_documented_camera_positions():
     assert [corner, corner, -corner] == camera("iso", elevation=-70.529)
     assert [0.5, -math.sqrt(3) / 2, 0] == camera("front", azimuth=30)
     assert [0, -math.sqrt(3) / 2, 0.5] == camera("front", elevation=30)
+    assert [0.5, 0, math.sqrt(3) / 2] == camera("top", azimuth=30)
+    assert [0, 0.5, math.sqrt(3) / 2] == camera("top", elevation=30)
+    # "bottom" is "top" turned by 180 degrees of elevation.
+    assert [0, -0.5, -math.sqrt(3) / 2] == camera("top", elevation=180 + 30)
 
 
 def test_render_view_invalid_direction(session):

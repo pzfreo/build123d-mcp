@@ -777,7 +777,7 @@ def test_mcp_render_returns_image_and_file_path():
     assert png_bytes[:8] == PNG_MAGIC
     # TextContent with file path for [SEND:] delivery
     assert path_type == "text"
-    path = path_text.split("[SEND: ")[1].removesuffix("]")
+    path = path_text.removeprefix("[SEND: ").removesuffix("]")
     assert path.endswith(".png")
     assert os.path.exists(path)
     with open(path, "rb") as f:

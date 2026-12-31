@@ -133,13 +133,13 @@ Render one or more shapes and return the image, or a file path for SVG and DXF.
 - `quality` (string, default `"standard"`) — `standard` or `high`; high uses finer tessellation to eliminate artefacts on curved surfaces
 - `clip_plane` (string, default `""`) — `x`, `y`, or `z`; clips each mesh at its bounding-box midpoint to expose internal geometry (bores, wall thickness)
 - `clip_at` (float, optional) — absolute world coordinate for the clip plane instead of the midpoint
-- `azimuth` / `elevation` (float, default `0.0`) — degrees added to the preset. Positive elevation raises the camera; positive azimuth orbits it counterclockwise seen from above (about Y for `top`/`bottom`). `iso` with `elevation=-35.26` is level with the part, and `-70.5` looks from below
+- `azimuth` / `elevation` (float, default `0.0`) — degrees added to the preset. Positive elevation raises the camera; positive azimuth orbits it counterclockwise seen from above. For `top`/`bottom`, azimuth turns about Y, and positive elevation tilts the camera toward +Y (`top`) or −Y (`bottom`). `iso` with `elevation=-35.26` is level with the part, and `-70.5` looks from below
 - `format` (string, default `"png"`) — `png`, `svg`, `dxf`, or `both` (= png + svg). DXF returns the projected polylines as parseable 2D CAD geometry. **Auto-detects 2D inputs**: when the named object is a Sketch or Compound with no solids (a dimensioned drawing built via `build123d.drafting`), `format="png"` rasterises it via ezdxf+matplotlib so the LLM can review the drawing the same way it reviews 3D parts. `label_objects` works for 2D too — adds an MTEXT label at each named object's centroid.
 - `save_to` (string, default `""`) — optional path to also write the file(s) to disk
 - `label_objects` (bool, default `False`) — label each named object from `show()` at its centroid in the PNG. Useful for assemblies where the LLM needs to confirm which shape is which by name.
 - `highlights` (list of dict, default `None`) — label specific faces, edges, or vertices in the PNG. Each entry is `{"object": "name", "type": "face"|"edge"|"vertex", "index": int, "label": "text"}` where `index` matches the position in `shape.faces()` / `.edges()` / `.vertices()`. The referenced object must already be registered with `show()` and included in the rendered set; an unregistered object raises an error naming what to register. Use this to verify "edge 5 is the one I want to fillet" before committing to the operation. Labels are PNG-only — SVG output emits a `label_warnings` notice.
 
-**Returns:** PNG as an inline image, plus its path when `save_to` is set. SVG and DXF as `SVG saved: <path>` / `DXF saved: <path>`. With `--send-markers`, a `[SEND: <path>]` line follows each path.
+**Returns:** PNG as an inline image, plus its path when `save_to` is set. SVG and DXF as `SVG saved: <path>` / `DXF saved: <path>`. With `--send-markers`, PNGs are always written to a file too, and each path is given as `[SEND: <path>]`.
 
 Each named object is rendered in a distinct colour. Call this after each significant change to verify geometry visually.
 
