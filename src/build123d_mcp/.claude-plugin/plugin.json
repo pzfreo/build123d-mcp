@@ -1,0 +1,12 @@
+{
+  "name": "build123d-mcp",
+  "description": "Build, edit, check and export 3D CAD parts with build123d",
+  "author": { "name": "Paul Fremantle" },
+  "homepage": "https://github.com/pzfreo/build123d-mcp",
+  "mcpServers": {
+    "build123d-mcp": {
+      "command": "uv",
+      "args": ["tool", "run", "--python", "3.12", "build123d-mcp@latest"]
+    }
+  }
+}

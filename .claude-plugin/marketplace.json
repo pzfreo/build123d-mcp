@@ -1,0 +1,12 @@
+{
+  "name": "build123d-mcp",
+  "description": "CAD modelling with build123d",
+  "owner": { "name": "Paul Fremantle" },
+  "plugins": [
+    {
+      "name": "build123d-mcp",
+      "source": "./src/build123d_mcp",
+      "description": "Build, edit, check and export 3D CAD parts with build123d"
+    }
+  ]
+}

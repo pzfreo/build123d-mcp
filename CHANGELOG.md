@@ -4,6 +4,9 @@
 
 ### Added
 
+- A plugin for Claude Code and Codex that installs the server and its skills together. The
+  modelling skill now asks to be used for any CAD request, and to look for tools a client
+  has not loaded yet (#450).
 - `--tools core` serves 19 general tools instead of all of them, cutting the tool
   definitions a client loads by more than half. Add others by name, e.g.
   `--tools core,design_audit`. All tools are still served by default (#421).
