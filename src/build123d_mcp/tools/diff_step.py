@@ -301,7 +301,8 @@ def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
     Reports adapted/orphaned/new features plus bare plane offsets and tangential
     moves. Counts are exact; expanded lists are bounded. render=True includes
     specify-pmi's before/after picture from the same comparison. A registered name
-    wins over an identical path string. Feature ids include their STEP digest.
+    wins over an identical path string. matching_tie warns that a symmetric part
+    fits more than one way, so old/new pairs are a choice. Feature ids include their STEP digest.
     The picture adds little time next to recognition, but neither has its own
     deadline: a part whose recognition is very slow can exhaust the worker
     budget and lose the session, with or without render.
@@ -345,6 +346,12 @@ def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
             for key in ("features", "measures", "pmi")
             if key in report
         }
+        if report.get("frame_tie"):
+            # Not upstream's own note: it names product-frame axes, like place.
+            result["matching_tie"] = (
+                "Another orientation of the part fits equally well, so these old/new pairs "
+                "are one choice of several."
+            )
         result["feature_changes_count"] = len(report.get("features", []))
         shown = sum("class" in f for f in result.get("features", []))
         if shown != result["feature_changes_count"]:

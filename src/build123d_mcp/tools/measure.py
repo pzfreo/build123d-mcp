@@ -532,7 +532,7 @@ def _as_compound(s):
     # Solid or a Compound is unstable — a STEP round-trip flips it either way, and a
     # .solids() extraction / moved import yields a Solid — and clearance answers differ
     # by wrapper: distance_to() reads 0 for a shape contained in a Solid (vs the true
-    # surface gap for a Compound), and on build123d 0.10 an empty boolean (one shape
+    # surface gap for a Compound), and on older build123d an empty boolean (one shape
     # fully inside the other) returns a ShapeList with no .volume. A modeller shape is
     # already a Compound, so this is a no-op there and leaves the common case unchanged.
     from build123d import Compound
