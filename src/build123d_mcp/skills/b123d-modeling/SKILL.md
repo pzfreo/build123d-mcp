@@ -31,7 +31,8 @@ canonical source file is available.
 ## Step 0 — Start the session
 
 1. `reset()`, then `execute("from build123d import *")`.
-2. Read the `build123d://quickref` resource before writing build code — it has
+2. Read the `build123d://quickref` resource (server `build123d-mcp`, with a hyphen, even
+   if tool names show an underscore) before writing build code — it has
    accurate API syntax for the current build123d version.
 3. If the part uses fasteners, bearings, or threads, read
    `build123d://bd_warehouse` and probe catalogue sizes before scripting.
