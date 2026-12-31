@@ -14,7 +14,9 @@
 
 - The deprecated drawing tools are off by default, as announced: `inspect_drawing`,
   `view_axes`, `lint_drawing`, `render_drawing`, `save_drawing_annotations` and
-  `suggest_view_layout`. `--disable-tool-groups none` serves them until 0.5.0 removes them.
+  `suggest_view_layout`. `--disable-tool-groups none`, or naming one in `--tools`, serves
+  them until 0.5.0 removes them. Skills, `default_prompt.md` and messages now point to
+  draftwright.
   Reading a supplied drawing (`prepare_drawing`, `crop_drawing`) is unaffected (#465).
 - `inspect_features` and `diff_step` use `specify-pmi` 0.6, the new name of `specify-core`.
   Comparing plates with many holes is much faster (144 holes: about 70 s before, 9 s now);

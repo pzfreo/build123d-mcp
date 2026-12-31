@@ -15,7 +15,7 @@ _SUGGESTED_FIXES = {
     ),
     "selector_empty": (
         "The selector returned an empty list; "
-        "use inspect_drawing() or measure() to list available faces/edges before selecting."
+        "use measure() to list available faces/edges before selecting."
     ),
     "shapelist_attr": (
         "Box() + Cylinder() returns a ShapeList, not a fused Part — it won't have "

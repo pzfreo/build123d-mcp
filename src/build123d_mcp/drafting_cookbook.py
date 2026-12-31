@@ -26,6 +26,11 @@ SECTIONS: list[Section] = [
     Section(
         "BUILD123D 2D ENGINEERING DRAWINGS COOKBOOK\n"
         "===========================================\n"
+        "DEPRECATED: use draftwright (https://github.com/pzfreo/draftwright) for\n"
+        "engineering drawings. The view_axes, lint_drawing, inspect_drawing and\n"
+        "render_drawing tools named below are off by default and go in 0.5.0; start\n"
+        "the server with --disable-tool-groups none to use them until then.\n"
+        "\n"
         "Code-first drafting: the LLM writes Python, the Python emits the DXF/SVG.\n"
         "Annotations are the build123d_drafting helper CLASSES (native build123d\n"
         "sketch objects) — they wrap build123d.drafting's lower-level primitives.\n"

@@ -518,7 +518,7 @@ def suggest_spec(object_name: str = "") -> str:
 # --- drawing deprecation (#465) ---------------------------------------------
 #
 # The drawing tools are moving to draftwright, which owns drawing generation and
-# publishes its own skill. They still work; this phase only announces the move.
+# publishes its own skill. They are off by default since 0.4.0.
 _DRAWING_MOVED = (
     "NOTE — this drawing tool is DEPRECATED and moves to draftwright "
     "(https://github.com/pzfreo/draftwright): off by default from 0.4.0, removed in 0.5.0 "
@@ -659,7 +659,7 @@ def apply_tool_visibility(
         if group not in _TOOL_GROUPS:
             print(
                 f"WARNING: unknown --disable-tool-groups value '{group}'; "
-                f"known groups: {', '.join(sorted(_TOOL_GROUPS))}",
+                f"known groups: {', '.join(sorted(_TOOL_GROUPS))}, or none",
                 file=sys.stderr,
             )
             continue

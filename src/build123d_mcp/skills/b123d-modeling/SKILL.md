@@ -477,8 +477,9 @@ high-face-count boolean) still can't fit, drop out of the session for that one o
    editable design, not just a valid shape.
 5. If the part will be FDM printed, run `analyze_printability("part")` and
    report overhangs / thin walls / bed-fit findings.
-6. For an engineering drawing of the finished part, switch to the b123d-drawing
-   skill (or the `build123d://skill/drawing` resource).
+6. For an engineering drawing of the finished part, use draftwright
+   (https://github.com/pzfreo/draftwright), a separate package; `version()` shows
+   whether it is installed.
 
 ---
 
