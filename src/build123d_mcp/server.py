@@ -626,10 +626,15 @@ _CORE_TOOLS = (
 )
 _CORE_NOTE = """
 This server is running a reduced tool set. Guidance and messages may name tools
-that are not listed. Instead of bank_candidate(), export() to a new filename and,
-once it passes, save_snapshot(). For find_holes(), cross_sections() and the other
-find_* helpers, call them inside execute(). For repair_hints() or repair_advice(),
-read build123d://skill/repair. Skip any other tool that is not listed.
+that are not listed. Use a listed tool as described; when one is missing:
+- bank_candidate(): export() to a trial filename. If the result has no VALIDITY GATE
+  failure and no note that the mesh check was skipped, export() to the real filename
+  and save_snapshot().
+- find_holes(), cross_sections() and the other find_* helpers: call them inside
+  execute() on the shape itself, e.g. print(find_holes(part)).
+- repair_hints(), repair_advice(): read build123d://skill/repair and
+  build123d://skill/edit.
+Skip any other tool that is not listed.
 """
 
 
