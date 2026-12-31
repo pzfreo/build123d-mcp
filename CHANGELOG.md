@@ -18,7 +18,12 @@
   `--with draftwright` command, and `version()` reports whether it is installed and
   which Python interpreter is in use (#475).
 - Importing a package that is allowed but not installed now returns
-  `failure_class: module_missing` with the fix, instead of `unknown`.
+  `failure_class: module_missing` with the fix, instead of `unknown`. An installed
+  package that fails to import returns `import_failed`, and no longer claims the sandbox
+  blocked it.
+- A blocked `OCP` import was reported as `fillet_fail`. It is now `import_blocked`.
+- The drafting cookbook told users to install `build123d-drafting-helpers`, which is
+  already bundled.
 - `security.md` said the known sandbox escapes needed the blocked `getattr`. They do
   not: `operator.attrgetter` works (#314). It now states that the checks are not a
   security boundary and recommends a container for untrusted input.

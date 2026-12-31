@@ -106,3 +106,20 @@ def test_missing_binding_or_submodule_is_not_an_install_problem(name):
 
     msg = f"Error: ModuleNotFoundError: No module named '{name}'"
     assert _classify_from_error_string(msg)["failure_class"] == "unknown"
+
+
+def test_incompatible_package_is_not_reported_as_a_sandbox_block(monkeypatch, tmp_path, session):
+    """Installed but broken is different from absent or blocked (#475)."""
+    (tmp_path / "broken_pkg_xyz.py").write_text("from build123d import NoSuchName\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    result = execute_code(session, "import broken_pkg_xyz")
+    assert _get_failure_class(result) == "import_failed"
+    assert "Import blocked" not in result
+
+
+def test_blocked_occt_import_is_not_a_fillet_failure(session):
+    from build123d_mcp.occt import BINDING
+
+    result = execute_code(session, f"from {BINDING} import OSD")
+    assert _get_failure_class(result) == "import_blocked"
+    assert "Import blocked" in result

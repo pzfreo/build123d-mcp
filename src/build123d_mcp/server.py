@@ -1159,7 +1159,7 @@ def last_error() -> str:
 
 @mcp.tool(annotations=_READ_ONLY)
 def version() -> str:
-    """Return the installed versions of the build123d-mcp server, its key dependencies (build123d, build123d-drafting-helpers), the companion packages importable inside execute() (bd_warehouse for threads/fasteners/gears/bearings, augura for printability analysis), whether the optional draftwright package is installed, and the Python interpreter execute() runs on. Use this to confirm which server build is running — e.g. to check whether a feature or fix is present, or whether the client is talking to a stale install."""
+    """Return the installed versions of the build123d-mcp server, its key dependencies (build123d, build123d-drafting-helpers), the companion packages importable inside execute() (bd_warehouse for threads/fasteners/gears/bearings, augura for printability analysis), whether the optional draftwright package is installed (not whether it imports), and the Python interpreter execute() runs on. Use this to confirm which server build is running — e.g. to check whether a feature or fix is present, or whether the client is talking to a stale install."""
     # Computed in-process (pure importlib.metadata, same venv as the worker), so
     # it still answers when the worker subprocess is down — exactly the stale /
     # broken-install case this tool exists to diagnose.

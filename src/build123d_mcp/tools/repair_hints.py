@@ -131,7 +131,6 @@ _HINTS: list[tuple[list[str], str]] = [
     ),
     (
         [
-            r"ImportError",
             r"Import of .* is not allowed",
             r"not allowed.*import",
             r"import.*not allowed",
