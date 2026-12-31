@@ -37,8 +37,14 @@ _SUGGESTED_FIXES = {
     ),
     "module_missing": (
         "'{module}' is not installed in the server's Python environment (see version()); "
-        "installing it in the project's own environment does not help. Ask the user to add "
-        "`--with <package>` before `build123d-mcp` in the `uv tool run` command and restart."
+        "installing it in the project's own environment does not help. If it is a "
+        "published package, ask the user to add `--with <package>` before `build123d-mcp` in "
+        "the `uv tool run` command and restart."
+    ),
+    "import_failed": (
+        "The module was found but the import failed: either the imported name does not exist, "
+        "or the package does not match the installed build123d. Check the name, then compare "
+        "versions with version(). This is not a sandbox block."
     ),
     "call_blocked": (
         "That builtin/attribute is blocked by the sandbox (getattr, vars, eval, exec, "
@@ -66,6 +72,13 @@ def _classify_from_error_string(error_result: str) -> dict:
     elif missing and missing[1] not in OCCT_ROOTS:
         fix = _SUGGESTED_FIXES["module_missing"].format(module=missing[1])
         return {"failure_class": "module_missing", "suggested_fix": fix}
+    elif ("Call to" in msg or "dunder attribute" in msg) and "not allowed" in msg:
+        cls = "call_blocked"
+    # Before the fillet check: a blocked OCP import lists BRepFilletAPI.
+    elif "not allowed" in msg:
+        cls = "import_blocked"
+    elif msg.startswith("Error: ImportError:"):
+        cls = "import_failed"
     elif "Can't get geom adaptor" in msg:
         cls = "boolean_fail"
     elif "SyntaxError" in msg or "IndentationError" in msg:
@@ -76,10 +89,6 @@ def _classify_from_error_string(error_result: str) -> dict:
         cls = "selector_empty"
     elif "fillet" in msg_lower or "non-manifold" in msg_lower:
         cls = "fillet_fail"
-    elif ("Call to" in msg or "dunder attribute" in msg) and "not allowed" in msg:
-        cls = "call_blocked"
-    elif "not allowed" in msg:
-        cls = "import_blocked"
     else:
         cls = "unknown"
 

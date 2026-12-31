@@ -99,7 +99,7 @@ Once `from build123d import *` runs, build123d symbols are in the exec namespace
 
 ### Memory exhaustion
 
-No memory limit is set by default. `--memory-limit-mb` caps the worker's heap on Linux and macOS, but not memory-mapped allocations; use container limits for a firm cap.
+No memory limit is set by default. `--memory-limit-mb` limits the worker on Linux only; it has no effect on macOS, on Windows or with `--in-process`. Use container limits for a firm cap.
 
 ### Session state after a timeout
 
