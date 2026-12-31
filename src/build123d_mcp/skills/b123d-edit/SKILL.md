@@ -23,8 +23,11 @@ Before editing, capture what exists.
 3. Register the edited target with `show(part, "baseline")` or a meaningful name.
 4. Capture numeric evidence:
 
+   Call the MCP `measure()` tool. Inside `execute()`, print only what you need,
+   because `measure(part)` lists every face of a complex import:
+
    ```python
-   print(measure(part))
+   m = measure(part); print(m["volume"], m["bbox"], m["topology"])
    ```
 
 5. Run the MCP `validate()` tool on the registered baseline. For tasks whose
@@ -172,7 +175,7 @@ Use this minimum loop:
 
 ```python
 show(part, "edited")
-print(measure(part))
+m = measure(part); print(m["volume"], m["bbox"], m["topology"])
 ```
 
 Then run the MCP `validate("edited")` tool. For handoff or final STEP output,

@@ -475,7 +475,7 @@ def render_view(
 
 @mcp.tool(annotations=_READ_ONLY)
 def measure(object_name: str = "", density: float = 0.0, material: str = "") -> str:
-    """Measure a shape and return a complete geometric summary: volume (mm³), surface area (mm²), topology (face/edge/vertex counts, plus for solids: solids, through_openings = genus, the number of holes/slots/windows passing clean through, including the genus of any internal cavity, and voids = enclosed internal cavities; both null when a solid is invalid or open), bounding box with per-axis size and center, volumetric center of mass, 6-component inertia tensor (Ixx/Iyy/Izz/Ixy/Ixz/Iyz), and a face-type inventory classifying every face as Plane/Cylinder/Cone/Sphere/Torus/BSpline with area and type-specific params (e.g. cylinder diameter and axis); identical faces are collapsed with a count, non-analytic sliver faces folded into one summary line. Prefer measure over render_view for verifying geometry — numbers are unambiguous. topology is the fastest confirmation that a boolean operation succeeded: a failed cut leaves face/edge/vertex counts unchanged. through_openings is the fastest check that blind holes stayed blind: compare it with the THRU features the drawing or spec calls for, and use find_holes() to see which holes are through. object_name: named object from show() (default: current shape). density (g/cm³) or material preset (steel, stainless, aluminum/6061, brass, copper, titanium, abs, pla, petg, nylon) adds mass_g and scales inertia to true mass moments in g·mm²."""
+    """Measure a shape and return a complete geometric summary: volume (mm³), surface area (mm²), topology (face/edge/vertex counts, plus for solids: solids, through_openings = genus, the number of holes/slots/windows passing clean through, including the genus of any internal cavity, and voids = enclosed internal cavities; both null when a solid is invalid or open), bounding box with per-axis size and center, volumetric center of mass, 6-component inertia tensor (Ixx/Iyy/Izz/Ixy/Ixz/Iyz), and a face-type inventory classifying every face as Plane/Cylinder/Cone/Sphere/Torus/BSpline with area and type-specific params (e.g. cylinder diameter and axis); identical faces are collapsed with a count, non-analytic sliver faces folded into one summary line. Past 60 rows the rest are totalled per type as faces_folded, with cylinder counts by diameter; measure(shape) inside execute() lists every face. Prefer measure over render_view for verifying geometry — numbers are unambiguous. topology is the fastest confirmation that a boolean operation succeeded: a failed cut leaves face/edge/vertex counts unchanged. through_openings is the fastest check that blind holes stayed blind: compare it with the THRU features the drawing or spec calls for, and use find_holes() to see which holes are through. object_name: named object from show() (default: current shape). density (g/cm³) or material preset (steel, stainless, aluminum/6061, brass, copper, titanium, abs, pla, petg, nylon) adds mass_g and scales inertia to true mass moments in g·mm²."""
     return _resolve_session().measure(object_name, density, material)
 
 
@@ -626,10 +626,15 @@ _CORE_TOOLS = (
 )
 _CORE_NOTE = """
 This server is running a reduced tool set. Guidance and messages may name tools
-that are not listed. Instead of bank_candidate(), export() to a new filename and,
-once it passes, save_snapshot(). For find_holes(), cross_sections() and the other
-find_* helpers, call them inside execute(). For repair_hints() or repair_advice(),
-read build123d://skill/repair. Skip any other tool that is not listed.
+that are not listed. Use a listed tool as described; when one is missing:
+- bank_candidate(): export() to a trial filename. If the result has no VALIDITY GATE
+  failure and no note that the mesh check was skipped, export() to the real filename
+  and save_snapshot().
+- find_holes(), cross_sections() and the other find_* helpers: call them inside
+  execute() on the shape itself, e.g. print(find_holes(part)).
+- repair_hints(), repair_advice(): read build123d://skill/repair and
+  build123d://skill/edit.
+Skip any other tool that is not listed.
 """
 
 
@@ -1129,13 +1134,13 @@ def inspect_features(
     max_features: int = 50,
     offset: int = 0,
 ) -> str:
-    """Inspect a STEP path or registered session object (default: current shape). No filters returns compact measures and family counts/dimension ranges. families is comma-separated (e.g. 'holes,bosses,fillets') and returns caller-frame feature records with ids, location, axis and dimensions, without raw face arrays. feature_ids selects caller-frame analytic face descriptors and an executable select_faces(shape, faces=...) example; the helper is injected inside execute() and requires a unique match per descriptor. max_features bounds expansion to 1..100 records; matched counts remain exact, and a truncated result gives next_offset to pass as offset for the next page. IDs include a content digest; stale or unbound ids are refused. A registered object name takes precedence over an identical path string."""
+    """Inspect a STEP path or registered session object (default: current shape). No filters returns compact measures and family counts/dimension ranges. families is comma-separated (e.g. 'holes,bosses,fillets') and returns caller-frame feature records with ids, location, axis and dimensions, without raw face arrays. feature_ids selects caller-frame analytic face descriptors and an executable select_faces(shape, faces=...) example; the helper is injected inside execute() and requires a unique match per descriptor. max_features bounds expansion to 1..100 records; matched counts remain exact, and a truncated result (output is also capped at about 32 KB) gives next_offset to pass as offset for the next page of families or feature_ids. IDs include a content digest; stale or unbound ids are refused. A registered object name takes precedence over an identical path string."""
     return _resolve_session().inspect_features(target, families, feature_ids, max_features, offset)
 
 
 @mcp.tool(annotations=_READ_ONLY)
 def diff_step(old: str, new: str, render: bool = False) -> str | list:
-    """Compare STEP paths or registered objects using specify-pmi: adapted/orphaned/new features, measures, unchanged analytic faces and unclaimed planar offsets/tangential moves. Lists are bounded with exact counts. Analytic descriptors do not compare trim contours. render=True also returns specify-pmi's before/after picture from the same comparison (before: red = changed, moved or gone; after: orange modified, green added, red removed). Cached loaded parts reuse recognition after inspection. Recognition and the picture have no deadline of their own: a part whose recognition is very slow can exhaust the worker budget and lose the session. A registered object name takes precedence over an identical path string. Use this to verify revisions; PMI migration is not task acceptance."""
+    """Compare STEP paths or registered objects using specify-pmi: adapted/orphaned/new features, measures, unchanged analytic faces and unclaimed planar offsets/tangential moves. Lists are bounded with exact counts. matching_tie warns that a symmetric part fits more than one way, so old/new pairs are a choice. Analytic descriptors do not compare trim contours. render=True also returns specify-pmi's before/after picture from the same comparison (before: red = changed, moved or gone; after: orange modified, green added, red removed, purple indistinguishable). Cached loaded parts reuse recognition after inspection. Recognition and the picture have no deadline of their own: a part whose recognition is very slow can exhaust the worker budget and lose the session. A registered object name takes precedence over an identical path string. Use this to verify revisions; PMI migration is not task acceptance."""
     result = _resolve_session().diff_step(old, new, render)
     if isinstance(result, dict):
         return [TextContent(type="text", text=result["report"]), *marshal_render_view(result)]

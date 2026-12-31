@@ -50,12 +50,20 @@ def test_geometry_heavy_ops_use_geometry_timeout():
     ws.diff_snapshot("s")
     ws.resolve("a", ".faces()")
     ws.suggest_view_layout("a")
-    # These measure every shape, which is slow on a fresh large import (#296).
-    ws.session_state()
-    ws.objects_types()
-
     assert all(t == _GEOMETRY_TIMEOUT for _op, t in record), record
     assert _GEOMETRY_TIMEOUT > _SHORT_TIMEOUT
+
+
+def test_whole_session_walks_honour_exec_timeout():
+    # They walk every shape, which is slow on a large import (#296).
+    record = []
+    ws = _proxy_session(record)
+    for exec_timeout, expected in ((10, _GEOMETRY_TIMEOUT), (300, 300)):
+        ws._exec_timeout = exec_timeout
+        ws.session_state()
+        ws.objects_types()
+        assert [t for _op, t in record] == [expected] * 2
+        record.clear()
 
 
 def test_bounded_geometry_ops_honour_exec_timeout():
