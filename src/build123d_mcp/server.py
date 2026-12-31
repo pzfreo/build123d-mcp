@@ -453,7 +453,7 @@ def render_view(
     colors: dict[str, str] | None = None,
     mode: str = "auto",
 ) -> list:
-    """Render model. Auto-detects 3D vs 2D: solids use VTK; flat drawings use the 2D pipeline. Renders confirm appearance, not geometry. format: png, svg, dxf, or both. direction (camera side): top +Z, bottom -Z, front -Y, rear or back +Y, side or right +X, left -X, iso +X+Y+Z from 35.26° above horizontal. quality: preview, standard, or high; a timed-out standard/high PNG automatically retries once as a coarse preview. azimuth/elevation are degrees added to the preset: positive elevation raises the camera, positive azimuth orbits it counterclockwise seen from above; for top/bottom, azimuth turns about Y and positive elevation tilts the camera toward +Y (top) or -Y (bottom). So iso with elevation=-70.5 looks from below. objects selects comma-separated registered names. clip_plane: x/y/z. save_to writes the result. mode: auto/2d/3d. label_objects and highlights add PNG labels; colors controls object/layer colours."""
+    """Render model. Auto-detects 3D vs 2D: solids use VTK; flat drawings use the 2D pipeline. Renders confirm appearance, not geometry. format: png, svg, dxf, or both. direction (camera side): top +Z, bottom -Z, front -Y, rear or back +Y, side or right +X, left -X, iso +X+Y+Z from 35.26° above horizontal, or sheet (single-pass 2x2 3rd-angle contact sheet: TOP +Z | ISO / FRONT -Y | RIGHT +X in one PNG, tessellated once — ideal for chirality and multi-view verification). quality: preview, standard, or high; a timed-out standard/high PNG automatically retries once as a coarse preview. azimuth/elevation are degrees added to the preset: positive elevation raises the camera, positive azimuth orbits it counterclockwise seen from above; for top/bottom, azimuth turns about Y and positive elevation tilts the camera toward +Y (top) or -Y (bottom). So iso with elevation=-70.5 looks from below. objects selects comma-separated registered names. clip_plane: x/y/z. save_to writes the result. mode: auto/2d/3d. label_objects and highlights add PNG labels; colors controls object/layer colours."""
     result = _resolve_session().render_view(
         direction=direction,
         objects=objects,
@@ -613,6 +613,7 @@ _CORE_TOOLS = (
     "locate_gate_defects",
     "inspect_part",
     "inspect_features",
+    "inspect_surfaces",
     "edit_feature",
     "diff_step",
     "compare",
@@ -1131,6 +1132,32 @@ def inspect_features(
 ) -> str:
     """Inspect a STEP path or registered session object (default: current shape). No filters returns compact measures and family counts/dimension ranges. families is comma-separated (e.g. 'holes,bosses,fillets') and returns caller-frame feature records with ids, location, axis and dimensions, without raw face arrays. feature_ids selects caller-frame analytic face descriptors and an executable select_faces(shape, faces=...) example; the helper is injected inside execute() and requires a unique match per descriptor. max_features bounds expansion to 1..100 records; matched counts remain exact, and a truncated result gives next_offset to pass as offset for the next page. IDs include a content digest; stale or unbound ids are refused. A registered object name takes precedence over an identical path string."""
     return _resolve_session().inspect_features(target, families, feature_ids, max_features, offset)
+
+
+@mcp.tool(annotations=_READ_ONLY)
+def inspect_surfaces(
+    target: str = "",
+    kinds: str = "cylinder,cone,torus,plane",
+    min_radius: float = 0.0,
+    min_area: float = 0.0,
+    sense: str = "",
+    near: str = "",
+    near_radius: float = 0.0,
+    stacks: bool = False,
+    limit: int = 50,
+) -> str:
+    """Inspect analytic/freeform faces of a STEP path or registered object (default: current shape), sorted largest primary radius first then largest area first. Complements inspect_features for partial-arc pocket walls, large stepped bores/counterbores, fillets, and non-standard features. kinds: comma-separated subset of cylinder,cone,torus,sphere,plane,bspline (or 'curved' / 'all'). min_radius / min_area filter out small fastener holes and sliver blends. sense filters 'concave' (internal bores/pockets/fillets), 'convex' (external bosses/shafts/rounds), or 'planar'. near ('x,y,z') + near_radius (mm) spatially isolates faces within near_radius of a 3D point. stacks=True groups coaxial cylinders and cones into ordered axial stacks (stepped bores / stepped shafts) with per-step diameters and axial_span. Each returned surface includes a descriptor directly usable in select_faces(part, faces=row['descriptor']). Also callable inside execute() as inspect_surfaces(shape, ...)."""
+    return _resolve_session().inspect_surfaces(
+        target,
+        kinds,
+        min_radius,
+        min_area,
+        sense,
+        near,
+        near_radius,
+        stacks,
+        limit,
+    )
 
 
 @mcp.tool(annotations=_READ_ONLY)

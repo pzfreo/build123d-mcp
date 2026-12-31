@@ -193,6 +193,11 @@ def _inspect_features(ws, tmp_path):
     assert not output.startswith(("Error:", "Constraint failed")), output
 
 
+def _inspect_surfaces(ws, tmp_path):
+    r = json.loads(ws.inspect_surfaces("a", kinds="plane"))
+    assert "error" not in r and r["matched"] == 6
+
+
 def _diff_step(ws, tmp_path):
     r = json.loads(ws.diff_step("a", "b"))
     assert "error" not in r and r["planar_deltas_count"] > 0
@@ -335,6 +340,7 @@ SESSION_STATEFUL_TOOLS = {
     "find_countersinks": _find_countersinks,
     "find_hole_patterns": _find_hole_patterns,
     "inspect_features": _inspect_features,
+    "inspect_surfaces": _inspect_surfaces,
     "diff_step": _diff_step,
     "cross_sections": _cross_sections,
     "mesh_section": _mesh_section,

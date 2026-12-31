@@ -8,6 +8,7 @@ from collections import defaultdict
 
 from build123d_mcp.tools._recognition import resolve_analysis, transform_vector
 from build123d_mcp.tools.inspect_features import compact
+from build123d_mcp.tools.measure import _betti
 
 _MAX_ROWS = 50
 
@@ -184,8 +185,12 @@ def face_diff(
         paired_new.add(j)
     removed = [compact(f) for i, f in enumerate(before) if i not in paired_old]
     added = [compact(f) for i, f in enumerate(after) if i not in paired_new]
+    changed_region_bbox = _changed_region_bbox(
+        unmatched_old, unmatched_new, before_geometry, after_geometry
+    )
     return {
         "unchanged_faces": unchanged,
+        "changed_region_bbox_mm": changed_region_bbox,
         "planar_deltas": planar[:_MAX_ROWS],
         "planar_deltas_count": len(planar),
         "feature_boundary_changes": boundary_changes[:_MAX_ROWS],
@@ -295,6 +300,101 @@ def _bind_references(value, before, after, side="new"):
     return value
 
 
+def _changed_region_bbox(unmatched_old, unmatched_new, before_geometry, after_geometry):
+    """Exact 3D bounding box enclosing all changed/added/removed faces in caller frame."""
+    mins = [math.inf, math.inf, math.inf]
+    maxs = [-math.inf, -math.inf, -math.inf]
+    found = False
+    for rows, geom in ((unmatched_old, before_geometry), (unmatched_new, after_geometry)):
+        mapped = geom.mapped_faces if geom is not None else {}
+        for row in rows:
+            face = mapped.get(row.get("id"))
+            if face is not None:
+                try:
+                    bb = face.bounding_box()
+                    pts = ((bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z))
+                    for p in pts:
+                        for k in range(3):
+                            mins[k] = min(mins[k], float(p[k]))
+                            maxs[k] = max(maxs[k], float(p[k]))
+                    found = True
+                    continue
+                except Exception:
+                    pass
+            c = row.get("centroid")
+            if isinstance(c, list) and len(c) == 3:
+                for k in range(3):
+                    mins[k] = min(mins[k], float(c[k]))
+                    maxs[k] = max(maxs[k], float(c[k]))
+                found = True
+    if not found:
+        return None
+    return {
+        "min": [round(v, 4) or 0.0 for v in mins],
+        "max": [round(v, 4) or 0.0 for v in maxs],
+    }
+
+
+def _build_diff_summary(before, after, feature_changes_count: int, fdiff: dict) -> dict:
+    old_m, new_m = before.measures, after.measures
+    old_vol, new_vol = float(old_m["volume"]), float(new_m["volume"])
+    dvol = new_vol - old_vol
+    dpct = (dvol / old_vol * 100.0) if abs(old_vol) > 1e-9 else 0.0
+    dmin = [round(float(b) - float(a), 6) or 0.0 for a, b in zip(old_m["min"], new_m["min"])]
+    dmax = [round(float(b) - float(a), 6) or 0.0 for a, b in zip(old_m["max"], new_m["max"])]
+    old_dims = [float(b) - float(a) for a, b in zip(old_m["min"], old_m["max"])]
+    new_dims = [float(b) - float(a) for a, b in zip(new_m["min"], new_m["max"])]
+    ddims = [round(b - a, 6) or 0.0 for a, b in zip(old_dims, new_dims)]
+
+    old_betti = _betti(before.shape) if before is not None and before.shape is not None else {}
+    new_betti = _betti(after.shape) if after is not None and after.shape is not None else {}
+    old_solids = old_betti.get("solids")
+    new_solids = new_betti.get("solids")
+    d_solids = (
+        int(new_solids) - int(old_solids)
+        if isinstance(old_solids, int) and isinstance(new_solids, int)
+        else None
+    )
+    old_open = old_betti.get("through_openings")
+    new_open = new_betti.get("through_openings")
+    d_open = (
+        int(new_open) - int(old_open)
+        if isinstance(old_open, int) and isinstance(new_open, int)
+        else None
+    )
+    unclaimed = fdiff.get("unclaimed_face_changes") or {}
+    no_face_deltas = (
+        fdiff.get("planar_deltas_count", 0) == 0
+        and fdiff.get("feature_boundary_changes_count", 0) == 0
+        and unclaimed.get("modified_count", 0) == 0
+        and unclaimed.get("removed_count", 0) == 0
+        and unclaimed.get("added_count", 0) == 0
+    )
+    vol_tol = max(1e-3, abs(old_vol) * 1e-6)
+    bbox_max_shift = max(abs(x) for x in (*dmin, *dmax)) if dmin and dmax else 0.0
+    unchanged = bool(
+        feature_changes_count == 0
+        and no_face_deltas
+        and abs(dvol) <= vol_tol
+        and bbox_max_shift <= 1e-3
+        and (d_solids in (0, None))
+        and (d_open in (0, None))
+    )
+    return {
+        "unchanged": unchanged,
+        "delta_volume_mm3": round(dvol, 6) or 0.0,
+        "delta_volume_pct": round(dpct, 6) or 0.0,
+        "delta_area_mm2": round(float(new_m["area"]) - float(old_m["area"]), 6) or 0.0,
+        "delta_faces": int(new_m["faces"]) - int(old_m["faces"]),
+        "delta_solids": d_solids,
+        "delta_through_openings": d_open,
+        "delta_bbox_min_mm": dmin,
+        "delta_bbox_max_mm": dmax,
+        "delta_dimensions_mm": ddims,
+        "changed_region_bbox_mm": None if unchanged else fdiff.get("changed_region_bbox_mm"),
+    }
+
+
 def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
     """Compare STEP paths or session objects with specify-pmi and analytic faces.
 
@@ -352,7 +452,13 @@ def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:
                 "shown": shown,
                 "total": result["feature_changes_count"],
             }
-        result.update(face_diff(before.document, after.document, report, before, after))
+        fdiff = face_diff(before.document, after.document, report, before, after)
+        result.update(fdiff)
+        summary = _build_diff_summary(before, after, result["feature_changes_count"], fdiff)
+        result["unchanged"] = summary["unchanged"]
+        result["summary"] = summary
+        if summary["unchanged"]:
+            result["changed_region_bbox_mm"] = None
         text = json.dumps(result, separators=(",", ":"))
         if render:
             return {"report": text, "png": comparison["image"]}

@@ -128,7 +128,7 @@ Run at session start if you suspect a missing dependency (headless display, miss
 Render one or more shapes and return the image, or a file path for SVG and DXF.
 
 **Inputs:**
-- `direction` (string, default `"iso"`) — where the camera sits: `top` (+Z), `bottom` (−Z), `front` (−Y), `rear` or `back` (+Y), `side` or `right` (+X), `left` (−X), `iso` (+X+Y+Z, 35.26° above horizontal)
+- `direction` (string, default `"iso"`) — where the camera sits: `top` (+Z), `bottom` (−Z), `front` (−Y), `rear` or `back` (+Y), `side` or `right` (+X), `left` (−X), `iso` (+X+Y+Z, 35.26° above horizontal), or `sheet` (single-pass 2×2 3rd-angle contact sheet: `TOP (+Z)` | `ISO` / `FRONT (-Y)` | `RIGHT (+X)` in one 1200×900 PNG, tessellated once)
 - `objects` (string, default `""`) — comma-separated names from `show()` to render; empty = all registered objects, or `current_shape` if none registered. Optionally suffix a name with `:color` to override the auto-assigned colour, e.g. `"frame:blue,axle:red"`
 - `quality` (string, default `"standard"`) — `standard` or `high`; high uses finer tessellation to eliminate artefacts on curved surfaces
 - `clip_plane` (string, default `""`) — `x`, `y`, or `z`; clips each mesh at its bounding-box midpoint to expose internal geometry (bores, wall thickness)
@@ -371,10 +371,23 @@ Ambiguity always fails in descriptor mode, even with `tol`.
 Copy returned ids verbatim, e.g. `holes:7@<digest>`: the suffix binds the id to
 STEP content. Re-inspect after any change; unbound/stale ids are refused.
 
+### `inspect_surfaces`
+Inspect analytic/freeform faces of a STEP path or registered object (default current shape), sorted largest primary radius first then largest area first. Complements `inspect_features` for partial-arc pocket walls, large stepped bores/counterbores, fillets, and non-standard features.
+
+- `kinds` (default `"cylinder,cone,torus,plane"`): comma-separated subset of `cylinder,cone,torus,sphere,plane,bspline` (or `"curved"` / `"all"`).
+- `min_radius` / `min_area`: drop small fastener holes and sliver blends so primary bores/bosses surface immediately.
+- `sense`: filter `"concave"` (internal bores, pockets, fillets), `"convex"` (external bosses, shafts, rounds), or `"planar"`.
+- `near` (`"x,y,z"`) + `near_radius` (mm): spatially isolate faces within `near_radius` of a 3D point.
+- `stacks` (`bool`, default `False`): group coaxial cylinders and cones into ordered axial stacks (stepped bores / stepped shafts) with per-step diameters and `axial_span`.
+- Each returned surface includes a `descriptor` directly usable in `select_faces(part, faces=row["descriptor"])`. Also callable inside `execute()` as `inspect_surfaces(shape, ...)`.
+
 ### `diff_step`
 Compare `old` and `new`, each a STEP path or registered object name. Registered
 names take precedence over identical path strings. Returns adapted/orphaned/new
-features, complete measures, analytic planar motion and unclaimed changes.
+features, complete measures, analytic planar motion, unclaimed changes, top-level
+`unchanged` (`bool`), and `summary` (`delta_volume_mm3`, `delta_volume_pct`,
+`delta_bbox_min_mm`, `delta_bbox_max_mm`, `delta_dimensions_mm`, `delta_solids`,
+`delta_faces`, `delta_through_openings`, `changed_region_bbox_mm`).
 `feature_boundary_changes` identifies adjoining host faces whose boundaries
 changed with a feature; their centroid changes are not labelled plane motion.
 Lists are bounded with omission counts. Analytic signatures do not prove trim

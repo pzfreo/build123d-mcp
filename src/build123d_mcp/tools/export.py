@@ -592,6 +592,22 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
                 "(the build123d://skill/repair resource has the defect-class repair ladder)."
             )
         elif step_path is not None:
+            from build123d_mcp.tools.validate import (
+                MAX_STEP_FILE_BYTES,
+                MeshGateResult,
+                _run_mesh_gate_subprocess,
+            )
+
+            try:
+                step_bytes = os.path.getsize(step_path)
+            except OSError:
+                step_bytes = 0
+            if step_bytes > MAX_STEP_FILE_BYTES:
+                suffix += (
+                    f"\n⚠ VALIDITY GATE FAIL — written STEP is {step_bytes:,} bytes, exceeding "
+                    f"the {MAX_STEP_FILE_BYTES:,}-byte ceiling enforced by strict CAD evaluators. "
+                    "Simplify overly dense freeform/patterned geometry and re-export."
+                )
             # Run the mesh check OUT OF PROCESS for STEP exports. The mesh stitch is
             # dominated by OCC BRepMesh — an un-interruptible native call no
             # in-process budget can stop — so running it in-process risks blocking
@@ -600,8 +616,6 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
             # and B-rep checks already spent some), so the subprocess is always
             # killed before the parent kills the worker. B-rep checks run in-process
             # (cheap). On timeout the mesh check is skipped (B-rep only) + a warning.
-            from build123d_mcp.tools.validate import MeshGateResult, _run_mesh_gate_subprocess
-
             # Margin covers the B-rep checks that still run in-process after this
             # (fast — BRepCheck, not meshing) + subprocess teardown + parent poll
             # granularity, so worker total stays under the parent op-budget.

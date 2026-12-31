@@ -105,6 +105,10 @@ _OVERLAP_MIN_VOLUME = 1e-6
 # every face's triangulation, so a wider weld only merges the two sides of a sheet (#462).
 _WELD_TOLERANCE = 1e-7
 
+# Authoritative CADGenBench file-size and mesh-complexity ceilings.
+MAX_STEP_FILE_BYTES = 50_000_000
+MAX_MESH_TRIANGLES = 1_000_000
+
 _VertexDeflectionKey = tuple[float, float, float]
 _VertexDeflectionEvidence = dict[_VertexDeflectionKey, tuple[float, float]]
 
@@ -119,12 +123,13 @@ class MeshGateResult:
     refined_untriangulated_faces: int = 0
     nonmanifold_vertices: int = 0
     vertex_deflection_defects: int = 0
+    triangle_count: int = 0
     ok: bool = False
     refined_verified: bool = False
 
     @classmethod
-    def unchecked(cls) -> "MeshGateResult":
-        return cls(ok=False, refined_verified=False)
+    def unchecked(cls, *, triangle_count: int = 0) -> "MeshGateResult":
+        return cls(triangle_count=triangle_count, ok=False, refined_verified=False)
 
     @classmethod
     def from_json(cls, data: dict) -> "MeshGateResult":
@@ -135,6 +140,7 @@ class MeshGateResult:
             refined_untriangulated_faces=int(data.get("refined_untri", 0)),
             nonmanifold_vertices=int(data.get("nmv", 0)),
             vertex_deflection_defects=int(data.get("vdefl", 0)),
+            triangle_count=int(data.get("tris", 0)),
             ok=bool(data["ok"]),
             refined_verified=bool(data.get("refined_verified", True)),
         )
@@ -147,6 +153,7 @@ class MeshGateResult:
             "refined_untri": self.refined_untriangulated_faces,
             "nmv": self.nonmanifold_vertices,
             "vdefl": self.vertex_deflection_defects,
+            "tris": self.triangle_count,
             "ok": self.ok,
             "refined_verified": self.refined_verified,
         }
@@ -504,6 +511,7 @@ def _gate_report(
     mesh_refined_untri_faces = mesh.refined_untriangulated_faces
     mesh_nmv = mesh.nonmanifold_vertices
     mesh_vdefl = mesh.vertex_deflection_defects
+    mesh_tris = mesh.triangle_count
     mesh_ok = mesh.ok
     mesh_refined_verified = mesh.refined_verified
     mesh_nonmanifold = mesh_ok and mesh_nm_edges > 0
@@ -512,6 +520,7 @@ def _gate_report(
     mesh_refined_incomplete = mesh_ok and mesh_refined_untri_faces > 0
     mesh_nmv_flag = mesh_ok and mesh_nmv > 0
     mesh_vdefl_flag = mesh_ok and mesh_vdefl > 0
+    mesh_over_ceiling = mesh_tris > MAX_MESH_TRIANGLES
 
     reasons: list[str] = []
     if not brep_valid:
@@ -558,6 +567,11 @@ def _gate_report(
             "coordinate proximity but isn't conformal there (a patched/healed face whose "
             "polygon endpoint is genuinely off-vertex); a strict mesh sanity "
             "check rejects this even though it BRepCheck-validates"
+        )
+    if mesh_over_ceiling:
+        reasons.append(
+            f"mesh has {mesh_tris:,} triangles, exceeding the {MAX_MESH_TRIANGLES:,}-triangle "
+            "ceiling enforced by strict CAD/mesh evaluators"
         )
     if n_solids == 0 and not open_edges and not nonmanifold_edges:
         reasons.append("closed surface but no solid body — wrap the faces in Solid() before export")
@@ -645,6 +659,7 @@ def _gate_report(
         and not mesh_refined_incomplete
         and not mesh_nmv_flag
         and not mesh_vdefl_flag
+        and not mesh_over_ceiling
         and volume > _EPS
         and n_solids >= 1
     )
@@ -662,6 +677,7 @@ def _gate_report(
         "mesh_nonmanifold_vertices": mesh_nmv,
         "mesh_open_edges": mesh_open_edges,
         "mesh_vertex_deflection_defects": mesh_vdefl,
+        "mesh_triangles": mesh_tris,
         "untriangulated_faces": mesh_untri_faces,
         "refined_untriangulated_faces": mesh_refined_untri_faces,
         "refined_untriangulated_faces_verified": mesh_refined_verified,
@@ -1190,7 +1206,7 @@ def _mesh_defects_exact(
                     or nmv
                     or vdefl
                 ):
-                    return MeshGateResult.unchecked()
+                    return MeshGateResult.unchecked(triangle_count=len(triangles))
             # Only after the unchecked() bail: the sink must never be populated for a
             # result the caller is told carries no verdict.
             if vertex_deflection_evidence is not None:
@@ -1202,6 +1218,7 @@ def _mesh_defects_exact(
                 refined_untriangulated_faces=refined_untriangulated,
                 nonmanifold_vertices=nmv,
                 vertex_deflection_defects=len(vdefl),
+                triangle_count=len(triangles),
                 ok=True,
                 refined_verified=refined_ok,
             )
@@ -1263,8 +1280,9 @@ def _mesh_defects_exact(
             )
         if max_triangles is not None and len(triangles) > max_triangles:
             # Over the perf budget; bail before the slow stitch so the caller
-            # falls back to the fast check rather than hanging.
-            return MeshGateResult.unchecked()
+            # falls back to the fast check rather than hanging. Preserve triangle_count
+            # so hard triangle-ceiling violations (>1,000,000) still fail deterministically.
+            return MeshGateResult.unchecked(triangle_count=len(triangles))
 
         parent = list(range(len(vertices)))
 
@@ -1564,3 +1582,93 @@ def _mesh_gate_out_of_process(session, shape) -> MeshGateResult | None:
             os.rmdir(work)
         except OSError:
             pass
+
+
+def validate_step_file(
+    step_path: str,
+    *,
+    timeout: float = 180.0,
+    max_file_bytes: int = MAX_STEP_FILE_BYTES,
+    require_mesh_verified: bool = True,
+) -> dict:
+    """Validate an on-disk STEP file end-to-end (file size + B-rep + subprocess mesh gate).
+
+    Intended for post-hoc packaging, preflight round-trip gates, and multi-candidate
+    reviewers where no live worker session is at risk and unverified/timed-out meshes
+    must fail closed when ``require_mesh_verified`` is True.
+    """
+    import os
+
+    try:
+        file_bytes = os.path.getsize(step_path)
+    except OSError as exc:
+        return {
+            "passes_gate": False,
+            "file_bytes": 0,
+            "mesh_check": "skipped",
+            "reasons": [f"STEP file could not be read: {exc}"],
+            "warnings": [],
+        }
+
+    if file_bytes == 0:
+        return {
+            "passes_gate": False,
+            "file_bytes": 0,
+            "mesh_check": "skipped",
+            "reasons": ["STEP file is empty (0 bytes)"],
+            "warnings": [],
+        }
+    if max_file_bytes > 0 and file_bytes > max_file_bytes:
+        return {
+            "passes_gate": False,
+            "file_bytes": file_bytes,
+            "mesh_check": "skipped",
+            "reasons": [
+                f"STEP file is {file_bytes:,} bytes, exceeding the {max_file_bytes:,}-byte ceiling"
+            ],
+            "warnings": [],
+        }
+
+    try:
+        from build123d import Compound, import_step
+
+        shp = import_step(str(step_path))
+    except Exception as exc:
+        return {
+            "passes_gate": False,
+            "file_bytes": file_bytes,
+            "mesh_check": "skipped",
+            "reasons": [f"STEP file failed to import: {type(exc).__name__}: {exc}"],
+            "warnings": [],
+        }
+
+    solids = shp.solids()
+    if not solids:
+        shape = shp
+    elif len(solids) == 1:
+        shape = solids[0]
+    else:
+        shape = Compound(children=list(solids))
+
+    mesh_override = _run_mesh_gate_subprocess(str(step_path), timeout=timeout)
+    report = _gate_report(
+        shape,
+        exact=True,
+        mesh_override=mesh_override if mesh_override is not None else MeshGateResult.unchecked(),
+    )
+    report["file_bytes"] = file_bytes
+    if mesh_override is None:
+        report["mesh_check"] = "timeout"
+        if require_mesh_verified:
+            report["passes_gate"] = False
+            report["reasons"] = [
+                *report.get("reasons", []),
+                f"mesh gate subprocess timed out or failed (>{timeout:g}s)",
+            ]
+    elif require_mesh_verified and report.get("mesh_check") == "skipped" and report["passes_gate"]:
+        report["passes_gate"] = False
+        report["reasons"] = [
+            *report.get("reasons", []),
+            "mesh validity could not be verified within triangle/time ceiling",
+        ]
+    return report

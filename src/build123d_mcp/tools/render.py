@@ -259,53 +259,12 @@ def _add_label_actors(renderer, labels) -> None:
         renderer.AddActor(actor)
 
 
-def _vtk_render_tesselated(
-    shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels=None
-) -> bytes:
-    """Pure VTK render from pre-tessellated mesh data.
-
-    shape_data: list of (name, [(x,y,z), ...], [(i,j,k), ...], color_or_None)
-
-    Separated from _do_render_png so it can be called in a subprocess on macOS,
-    where VTK's Cocoa context creation freezes the window server on cold-start.
-    """
-    import tempfile
-
+def _build_vtk_meshes(shape_data, clip_plane: str, clip_at: float | None):
+    """Build clipped, normal-oriented (vtkPolyData, (r, g, b)) items once per render."""
     import vtk
 
-    # Silence VTK's warning stream before any VTK object is created. On macOS the
-    # Cocoa backend floods the caller's terminal with "Failed to get alpha color
-    # buffer size" warnings via its own output channel, escaping stderr
-    # redirection (#208). These warnings do not affect the rendered output.
-    # Guard to macOS only: on Linux, VTK uses its warning channel for OSMesa/EGL
-    # init failures; silencing it there would make blank-PNG returns undiagnosable.
-    if sys.platform == "darwin":
-        vtk.vtkObject.GlobalWarningDisplayOff()
-
-    _ensure_display()
-
-    renderer = vtk.vtkRenderer()
-    renderer.SetBackground(1.0, 1.0, 1.0)
-
-    render_window = vtk.vtkRenderWindow()
-    render_window.SetOffScreenRendering(1)
-    render_window.SetSize(800, 600)
-    render_window.AddRenderer(renderer)
-
-    # Labels live on an overlay renderer that draws after the depth buffer is
-    # cleared, so a label sitting at a solid's centroid stays readable instead
-    # of being occluded by the surrounding geometry.
-    label_renderer = None
-    if labels:
-        label_renderer = vtk.vtkRenderer()
-        label_renderer.SetActiveCamera(renderer.GetActiveCamera())
-        label_renderer.SetLayer(1)
-        render_window.SetNumberOfLayers(2)
-        render_window.AddRenderer(label_renderer)
-
-    actor_count = 0
-
-    for i, (name, vert_tuples, tri_list, obj_color) in enumerate(shape_data):
+    built = []
+    for i, (_name, vert_tuples, tri_list, obj_color) in enumerate(shape_data):
         points = vtk.vtkPoints()
         for v in vert_tuples:
             points.InsertNextPoint(v[0], v[1], v[2])
@@ -355,43 +314,142 @@ def _vtk_render_tesselated(
         normals_filter.Update()
         poly = normals_filter.GetOutput()
 
+        rgb = _color_to_rgb(obj_color if obj_color else _PALETTE[i % len(_PALETTE)])
+        built.append((poly, rgb))
+    return built
+
+
+def _attach_actors(renderer, built_meshes) -> int:
+    import vtk
+
+    count = 0
+    for poly, (r, g, b) in built_meshes:
         mapper = vtk.vtkPolyDataMapper()
         mapper.SetInputData(poly)
-
         actor = vtk.vtkActor()
         actor.SetMapper(mapper)
-
-        r, g, b = _color_to_rgb(obj_color if obj_color else _PALETTE[i % len(_PALETTE)])
         prop = actor.GetProperty()
         prop.SetColor(r, g, b)
         prop.SetAmbient(0.3)
         prop.SetDiffuse(0.7)
         prop.SetSpecular(0.2)
-        prop.SetInterpolationToPhong()  # smooth shading
-
+        prop.SetInterpolationToPhong()
         renderer.AddActor(actor)
-        actor_count += 1
+        count += 1
+    return count
 
-    if actor_count == 0:
+
+def _vtk_render_tesselated(
+    shape_data, direction, clip_plane, clip_at, azimuth, elevation, labels=None
+) -> bytes:
+    """Pure VTK render from pre-tessellated mesh data.
+
+    shape_data: list of (name, [(x,y,z), ...], [(i,j,k), ...], color_or_None)
+
+    Separated from _do_render_png so it can be called in a subprocess on macOS,
+    where VTK's Cocoa context creation freezes the window server on cold-start.
+    """
+    import tempfile
+
+    import vtk
+
+    # Silence VTK's warning stream before any VTK object is created. On macOS the
+    # Cocoa backend floods the caller's terminal with "Failed to get alpha color
+    # buffer size" warnings via its own output channel, escaping stderr
+    # redirection (#208). These warnings do not affect the rendered output.
+    # Guard to macOS only: on Linux, VTK uses its warning channel for OSMesa/EGL
+    # init failures; silencing it there would make blank-PNG returns undiagnosable.
+    if sys.platform == "darwin":
+        vtk.vtkObject.GlobalWarningDisplayOff()
+
+    _ensure_display()
+
+    built_meshes = _build_vtk_meshes(shape_data, clip_plane, clip_at)
+    if not built_meshes:
         raise RuntimeError("No geometry to render")
 
-    if label_renderer is not None:
-        _add_label_actors(label_renderer, labels)
+    render_window = vtk.vtkRenderWindow()
+    render_window.SetOffScreenRendering(1)
+    if labels:
+        render_window.SetNumberOfLayers(2)
 
-    # Camera setup
-    camera = renderer.GetActiveCamera()
-    camera.SetParallelProjection(False)
-    pos, up = _camera_direction(direction)
-    camera.SetPosition(*pos)
-    camera.SetFocalPoint(0.0, 0.0, 0.0)
-    camera.SetViewUp(*up)
-    renderer.ResetCamera()
+    if direction == "sheet":
+        # Standard 3rd-angle 2x2 contact sheet: TOP (+Z) above FRONT (-Y),
+        # RIGHT (+X) beside FRONT (-Y), ISO at top-right. Orthographic panels use
+        # parallel projection so walls/holes align 1:1 without perspective parallax.
+        render_window.SetSize(1200, 900)
+        panels = (
+            ((0.0, 0.5, 0.5, 1.0), "top", "TOP (+Z)", True, (0.985, 0.99, 1.0)),
+            ((0.5, 0.5, 1.0, 1.0), "iso", "ISO", False, (1.0, 1.0, 1.0)),
+            ((0.0, 0.0, 0.5, 0.5), "front", "FRONT (-Y)", True, (1.0, 1.0, 1.0)),
+            ((0.5, 0.0, 1.0, 0.5), "side", "RIGHT (+X)", True, (0.985, 0.99, 1.0)),
+        )
+        for vp, cam_dir, title, parallel, bg in panels:
+            ren = vtk.vtkRenderer()
+            ren.SetViewport(*vp)
+            ren.SetBackground(*bg)
+            _attach_actors(ren, built_meshes)
 
-    if azimuth != 0.0 or elevation != 0.0:
-        camera.Azimuth(azimuth)
-        camera.Elevation(elevation)
-        camera.OrthogonalizeViewUp()
-        renderer.ResetCameraClippingRange()
+            title_actor = vtk.vtkTextActor()
+            title_actor.SetInput(title)
+            title_actor.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
+            title_actor.SetPosition(0.03, 0.92)
+            tprop = title_actor.GetTextProperty()
+            tprop.SetFontSize(16)
+            tprop.SetBold(True)
+            tprop.SetColor(0.15, 0.18, 0.22)
+            ren.AddViewProp(title_actor)
+
+            cam = ren.GetActiveCamera()
+            cam.SetParallelProjection(parallel)
+            pos, up = _camera_direction(cam_dir)
+            cam.SetPosition(*pos)
+            cam.SetFocalPoint(0.0, 0.0, 0.0)
+            cam.SetViewUp(*up)
+            ren.ResetCamera()
+            if cam_dir == "iso" and (azimuth != 0.0 or elevation != 0.0):
+                cam.Azimuth(azimuth)
+                cam.Elevation(elevation)
+                cam.OrthogonalizeViewUp()
+                ren.ResetCameraClippingRange()
+            render_window.AddRenderer(ren)
+
+            if labels:
+                lren = vtk.vtkRenderer()
+                lren.SetViewport(*vp)
+                lren.SetActiveCamera(cam)
+                lren.SetLayer(1)
+                _add_label_actors(lren, labels)
+                render_window.AddRenderer(lren)
+    else:
+        renderer = vtk.vtkRenderer()
+        renderer.SetBackground(1.0, 1.0, 1.0)
+        render_window.SetSize(800, 600)
+        render_window.AddRenderer(renderer)
+
+        _attach_actors(renderer, built_meshes)
+
+        if labels:
+            label_renderer = vtk.vtkRenderer()
+            label_renderer.SetActiveCamera(renderer.GetActiveCamera())
+            label_renderer.SetLayer(1)
+            render_window.AddRenderer(label_renderer)
+            _add_label_actors(label_renderer, labels)
+
+        # Camera setup
+        camera = renderer.GetActiveCamera()
+        camera.SetParallelProjection(False)
+        pos, up = _camera_direction(direction)
+        camera.SetPosition(*pos)
+        camera.SetFocalPoint(0.0, 0.0, 0.0)
+        camera.SetViewUp(*up)
+        renderer.ResetCamera()
+
+        if azimuth != 0.0 or elevation != 0.0:
+            camera.Azimuth(azimuth)
+            camera.Elevation(elevation)
+            camera.OrthogonalizeViewUp()
+            renderer.ResetCameraClippingRange()
 
     render_window.Render()
 
@@ -1083,9 +1141,9 @@ def render_view(
         direction, alias_azimuth, alias_elevation = aliases[direction]
         azimuth += alias_azimuth
         elevation += alias_elevation
-    elif direction not in ("top", "front", "side", "iso"):
+    elif direction not in ("top", "front", "side", "iso", "sheet"):
         raise ValueError(
-            f"Unknown direction '{direction}'. Use: top, bottom, front, rear (or back), side, left, right, iso"
+            f"Unknown direction '{direction}'. Use: top, bottom, front, rear (or back), side, left, right, iso, sheet"
         )
 
     quality = quality.lower()
@@ -1099,6 +1157,8 @@ def render_view(
     format = format.lower()
     if format not in _VALID_FORMATS:
         raise ValueError(f"Unknown format '{format}'. Use: png, svg, dxf, both")
+    if direction == "sheet" and format != "png":
+        raise ValueError("direction='sheet' is only supported for format='png'")
 
     shapes = _resolve_shapes(session, objects)
     tess = _QUALITY[quality]
@@ -1132,6 +1192,8 @@ def render_view(
         use_2d = False
 
     if use_2d:
+        if direction == "sheet":
+            raise ValueError("direction='sheet' is only supported for 3D shapes")
         result["render_mode"] = "2d"
         if highlights:
             result["label_warnings"] = [
@@ -1284,9 +1346,10 @@ def render_view(
         except Exception as exc:
             if format == "png":
                 # Auto-fallback: produce SVG so the AI still gets a visual.
+                svg_dir = "iso" if direction == "sheet" else direction
                 result["svg"] = _do_render_svg(
                     shapes,
-                    direction,
+                    svg_dir,
                     clip_plane,
                     clip_at,
                     azimuth,

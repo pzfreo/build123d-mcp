@@ -44,6 +44,7 @@ _INJECTED = frozenset(
         "find_bored_bosses",
         "find_countersinks",
         "find_hole_patterns",
+        "inspect_surfaces",
         "align_check",
     }
 )
@@ -716,6 +717,44 @@ class Session:
             return pats
 
         self.namespace["find_hole_patterns"] = find_hole_patterns
+
+        def inspect_surfaces(
+            shape: Any = None,
+            *,
+            kinds: str = "cylinder,cone,torus,plane",
+            min_radius: float = 0.0,
+            min_area: float = 0.0,
+            sense: str = "",
+            near: Any = None,
+            near_radius: float = 0.0,
+            stacks: bool = False,
+            limit: int = 50,
+        ) -> dict:
+            """Filtered analytic surface & coaxial bore/boss stack inventory → dict
+            (surfaces sorted largest-radius first, each carrying sense='concave'|'convex'|'planar',
+            axial_span, and a select_faces-compatible descriptor; stacks=True adds coaxial_stacks).
+            shape defaults to current shape."""
+            from build123d_mcp.tools.inspect_surfaces import inspect_surfaces_data
+
+            s = _resolve(shape, "inspect_surfaces")
+            data = inspect_surfaces_data(
+                s,
+                kinds=kinds,
+                min_radius=min_radius,
+                min_area=min_area,
+                sense=sense,
+                near=near,
+                near_radius=near_radius,
+                stacks=stacks,
+                limit=limit,
+            )
+            print(
+                f"inspect_surfaces: {data['returned']}/{data['matched']} surface(s)"
+                + (f", {len(data.get('coaxial_stacks', []))} coaxial stack(s)" if stacks else "")
+            )
+            return data
+
+        self.namespace["inspect_surfaces"] = inspect_surfaces
 
         def align_check(a: Any, b: Any, axis: str = "Z", mode: str = "flush") -> dict:
             """Alignment between two shapes along an axis → dict (delta, interpretation).
