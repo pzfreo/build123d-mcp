@@ -378,7 +378,8 @@ features, complete measures, analytic planar motion and unclaimed changes.
 `feature_boundary_changes` identifies adjoining host faces whose boundaries
 changed with a feature; their centroid changes are not labelled plane motion.
 Lists are bounded with omission counts. Analytic signatures do not prove trim
-contour equality. `render=True` includes specify-pmi's before/after picture.
+contour equality. `matching_tie` appears when a symmetric part fits more than one
+way, so the old/new pairs are one choice of several. `render=True` includes specify-pmi's before/after picture.
 
 Use this for revision verification. The former shape comparison route now
 returns an error directing callers here, including a bare `compare(a, b)`.

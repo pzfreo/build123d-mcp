@@ -25,9 +25,9 @@ the right to submit it under Apache 2.0.
 ## CI
 
 Every PR runs the full matrix on GitHub Actions: Linux / macOS / Windows ×
-Python 3.12 / 3.13 / 3.14 × build123d 0.11 / 0.13, plus one
-leg per OS on 0.15. Fork PRs from first-time
-contributors need a maintainer to approve the workflow run before it executes.
+Python 3.12 / 3.13 / 3.14 × build123d 0.11 / 0.13, plus one leg per OS on 0.15
+and one on Linux with Python 3.11. Fork PRs from first-time contributors need a
+maintainer to approve the workflow run before it executes.
 
 ## Adding a new tool
 
