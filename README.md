@@ -33,7 +33,8 @@ August 2026, with Claude Opus 5:
 | Overall score | 0.627 | **0.639** |
 | Valid files | 75/81 | **80/81** |
 
-These are single runs with different prompts, not a controlled comparison.
+These are single runs with different prompts, not a controlled comparison. The
+build123d-mcp run is verified on the leaderboard; the direct run is not.
 [More detail](https://experimentsin3d.substack.com/p/i-asked-claude-what-would-help-it).
 
 ## Pick Your Setup
@@ -110,7 +111,8 @@ To share it with a project instead, put this in `.mcp.json` at the project root:
 }
 ```
 
-Restart Claude Code, then run `/mcp` to check that the server is connected.
+Restart Claude Code and approve the project server if asked. Then run `/mcp` to
+check that it is connected.
 
 ### Codex
 
@@ -122,7 +124,16 @@ codex mcp get build123d-mcp
 ```
 
 That writes to `~/.codex/config.toml`. The first start downloads the CAD
-libraries and some CAD operations are slow, so raise the timeouts there:
+libraries and some CAD operations are slow, so raise the timeouts: add these two
+lines under the existing `[mcp_servers.build123d-mcp]` entry in that file.
+
+```toml
+startup_timeout_sec = 120
+tool_timeout_sec = 300
+```
+
+To set it up for one project instead, put this in `.codex/config.toml` there.
+Codex ignores that file until you trust the project.
 
 ```toml
 [mcp_servers.build123d-mcp]
@@ -132,8 +143,7 @@ startup_timeout_sec = 120
 tool_timeout_sec = 300
 ```
 
-For one project, put the same block in `.codex/config.toml` there. Codex ignores
-that file until you trust the project. Start a new Codex session after any change.
+Start a new Codex session after any change.
 
 ### Claude Desktop
 
