@@ -50,6 +50,9 @@ def test_geometry_heavy_ops_use_geometry_timeout():
     ws.diff_snapshot("s")
     ws.resolve("a", ".faces()")
     ws.suggest_view_layout("a")
+    # These measure every shape, which is slow on a fresh large import (#296).
+    ws.session_state()
+    ws.objects_types()
 
     assert all(t == _GEOMETRY_TIMEOUT for _op, t in record), record
     assert _GEOMETRY_TIMEOUT > _SHORT_TIMEOUT
@@ -148,8 +151,6 @@ def test_bookkeeping_ops_keep_short_timeout():
     record = []
     ws = _proxy_session(record)
 
-    ws.session_state()
-    ws.objects_types()
     ws.last_error()
     ws.script()
     ws.restore_snapshot("s")

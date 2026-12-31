@@ -7,6 +7,7 @@ from build123d_mcp.tools._recognition import resolve_analysis
 
 _MAX_FEATURES = 100
 _MAX_BYTES = 32_000
+_MAX_FACE_BYTES = 16_000  # the executable example repeats every descriptor
 _DIMENSIONS = (
     "diameter",
     "radius",
@@ -61,17 +62,25 @@ def compact(value):
     return value
 
 
-def _bounded_rows(rows, limit):
-    out = []
+def _bounded_rows(rows, limit, max_bytes):
+    out: list = []
+    size = 0
     for row in rows[:limit]:
-        if len(json.dumps(out + [row])) > _MAX_BYTES:
+        size += len(json.dumps(row)) + 2
+        # Always return one row, so that paging can get past a very large one.
+        if out and size > max_bytes:
             break
         out.append(row)
     return out
 
 
 def inspect_features(
-    session, target: str = "", families: str = "", feature_ids: str = "", max_features: int = 50
+    session,
+    target: str = "",
+    families: str = "",
+    feature_ids: str = "",
+    max_features: int = 50,
+    offset: int = 0,
 ) -> str:
     """Inspect a STEP path or session object; default to the current shape.
 
@@ -79,7 +88,7 @@ def inspect_features(
     caller-frame records without face arrays; feature_ids selects analytic face
     descriptors. IDs include a 16-hex STEP digest; stale/unbound ids are refused.
     A registered name wins over an identical path string. Expanded records are
-    bounded to 1..100, with exact counts. Loaded parts retain recognition for
+    bounded to 1..100, with exact counts; next_offset continues a truncated list. Loaded parts retain recognition for
     later diffs in the eight-entry content cache.
     """
     try:
@@ -89,6 +98,8 @@ def inspect_features(
             or not 1 <= max_features <= _MAX_FEATURES
         ):
             raise ValueError("max_features must be between 1 and 100")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise ValueError("offset must be 0 or more")
         if families and feature_ids:
             raise ValueError("choose families or feature_ids, not both")
         analysis = resolve_analysis(session, target)
@@ -156,13 +167,18 @@ def inspect_features(
                 for f in features
                 if f["family"] in requested
             ]
-        returned = _bounded_rows(rows, max_features)
+        returned = _bounded_rows(
+            rows[offset:], max_features, _MAX_FACE_BYTES if feature_ids else _MAX_BYTES
+        )
+        end = offset + len(returned)
         result = {
             "features": returned,
             "matched": len(rows),
             "returned": len(returned),
-            "truncated": len(returned) < len(rows),
+            "truncated": end < len(rows),
         }
+        if end < len(rows):
+            result["next_offset"] = end
         if feature_ids and returned:
             # Keep the executable example out of the compact inventory's 2 KB budget.
             example_name: str | None = target if target in session.objects else None

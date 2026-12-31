@@ -2536,6 +2536,33 @@ def test_condense_inventory_folds_non_analytic_slivers():
     assert folded[0]["total_area"] == pytest.approx(0.023)
 
 
+def test_measure_inventory_is_capped_but_accounts_for_every_face(session, monkeypatch):
+    """A BSpline-heavy import must not flood the caller (#437)."""
+    from build123d_mcp.tools import measure as module
+
+    execute_code(session, "result = Box(10, 10, 10)")
+    report = json.loads(measure(session))
+    faces = (
+        [{"type": "BSpline", "area": 100.0 + i} for i in range(90)]
+        + [{"type": "Plane", "area": 500.0 + i, "count": 2} for i in range(70)]
+        + [{"type": "Cylinder", "area": 1.0, "diameter": 3.0}]
+        + [{"type": "slivers_folded", "count": 5, "total_area": 0.1, "note": ""}]
+    )
+    report["face_inventory"] = faces
+    monkeypatch.setattr(module, "_measure_report", lambda *a: json.dumps(report))
+    rows = json.loads(measure(session))["face_inventory"]
+
+    assert len(rows) <= 60 + 1 + 5
+    assert {"type": "Cylinder", "area": 1.0, "diameter": 3.0} in rows  # small but informative
+    assert max(f["area"] for f in rows if f["type"] == "BSpline") == 189.0
+    assert sum(f.get("count", 1) for f in rows) == 90 + 140 + 1 + 5
+    folded = {f["of"]: f for f in rows if f["type"] == "faces_folded"}
+    assert folded["BSpline"]["count"] == 80
+    # The helper inside execute() is not capped.
+    result = execute_code(session, "print(len(measure(result)['face_inventory']))")
+    assert str(len(faces)) in result
+
+
 def test_measure_density_reports_mass(session):
     """volume mm³ × g/cm³ / 1000 = grams (#237)."""
     execute_code(session, "result = Box(10, 10, 10)")

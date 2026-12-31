@@ -1083,10 +1083,14 @@ def find_countersinks(object_name: str = "") -> str:
 
 @mcp.tool(annotations=_READ_ONLY)
 def inspect_features(
-    target: str = "", families: str = "", feature_ids: str = "", max_features: int = 50
+    target: str = "",
+    families: str = "",
+    feature_ids: str = "",
+    max_features: int = 50,
+    offset: int = 0,
 ) -> str:
-    """Inspect a STEP path or registered session object (default: current shape). No filters returns compact measures and family counts/dimension ranges. families is comma-separated (e.g. 'holes,bosses,fillets') and returns caller-frame feature records with ids, location, axis and dimensions, without raw face arrays. feature_ids selects caller-frame analytic face descriptors and an executable select_faces(shape, faces=...) example; the helper is injected inside execute() and requires a unique match per descriptor. max_features bounds expansion to 1..100 records; matched counts remain exact. IDs include a content digest; stale or unbound ids are refused. A registered object name takes precedence over an identical path string."""
-    return _resolve_session().inspect_features(target, families, feature_ids, max_features)
+    """Inspect a STEP path or registered session object (default: current shape). No filters returns compact measures and family counts/dimension ranges. families is comma-separated (e.g. 'holes,bosses,fillets') and returns caller-frame feature records with ids, location, axis and dimensions, without raw face arrays. feature_ids selects caller-frame analytic face descriptors and an executable select_faces(shape, faces=...) example; the helper is injected inside execute() and requires a unique match per descriptor. max_features bounds expansion to 1..100 records; matched counts remain exact, and a truncated result gives next_offset to pass as offset for the next page. IDs include a content digest; stale or unbound ids are refused. A registered object name takes precedence over an identical path string."""
+    return _resolve_session().inspect_features(target, families, feature_ids, max_features, offset)
 
 
 @mcp.tool(annotations=_READ_ONLY)
