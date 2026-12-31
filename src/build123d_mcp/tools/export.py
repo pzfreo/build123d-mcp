@@ -34,11 +34,75 @@ _TMP_PREFIX = "export-tmp-"
 
 def _labelled_copy(shape, label: str):
     """Return a shallow copy of `shape` with `.label` set, preserving any
-    existing color. Used to carry session names through to the exported
-    file without mutating the original shape in session.objects."""
+    existing color and anytree Compound children without mutating session.objects."""
+    children = getattr(shape, "children", None)
+    if children:
+        from build123d import Compound
+
+        copied_children = [_labelled_copy(ch, getattr(ch, "label", "") or "") for ch in children]
+        comp = Compound(label=label, children=copied_children)
+        if getattr(shape, "color", None) is not None:
+            comp.color = shape.color
+        return comp
     c = copy.copy(shape)
+    c.parent = None
     c.label = label
     return c
+
+
+def _annotate_compound_children(session, shape, root_label: str | None = None):
+    """Propagate registered show() names (and colors) onto unlabelled Compound children."""
+    children = getattr(shape, "children", None)
+    effective_root_label = (
+        root_label if root_label is not None else (getattr(shape, "label", "") or "")
+    )
+    if not children or not getattr(session, "objects", None):
+        return _labelled_copy(shape, effective_root_label) if root_label is not None else shape
+
+    from build123d import Compound
+
+    reg_items = list(session.objects.items())
+    updated_children = []
+    for child in children:
+        lbl = getattr(child, "label", "") or ""
+        matched_name = None
+        matched_obj = None
+        for reg_name, reg_obj in reg_items:
+            if reg_obj is shape:
+                continue
+            try:
+                if child is reg_obj or child.wrapped.IsSame(reg_obj.wrapped):
+                    matched_name, matched_obj = reg_name, reg_obj
+                    break
+                child_sols = child.solids()
+                reg_sols = reg_obj.solids()
+                if (
+                    len(child_sols) == 1
+                    and len(reg_sols) == 1
+                    and child_sols[0].wrapped.IsSame(reg_sols[0].wrapped)
+                ):
+                    matched_name, matched_obj = reg_name, reg_obj
+                    break
+            except Exception:
+                continue
+        child_label = (
+            matched_name if (matched_name and (not lbl or lbl.upper() == "COMPOUND")) else lbl
+        )
+        c = _labelled_copy(child, child_label)
+        if (
+            matched_obj is not None
+            and getattr(c, "color", None) is None
+            and getattr(matched_obj, "color", None) is not None
+        ):
+            c.color = matched_obj.color
+        updated_children.append(c)
+    comp = Compound(
+        label=effective_root_label or "assembly",
+        children=updated_children,
+    )
+    if getattr(shape, "color", None) is not None:
+        comp.color = shape.color
+    return comp
 
 
 def _resolve_shape(session, object_name: str):
@@ -47,17 +111,44 @@ def _resolve_shape(session, object_name: str):
             raise ValueError("No named objects in session. Use show() to register shapes first.")
         from build123d import Compound
 
-        children = [_labelled_copy(s, name) for name, s in session.objects.items()]
+        # Skip registered aggregate Compounds whose member solids are all already registered
+        # individually in session.objects so export(object_name="*") doesn't double-export parts.
+        individual_solids = []
+        for s in session.objects.values():
+            try:
+                sols = s.solids()
+                if len(sols) == 1 and not getattr(s, "children", None):
+                    individual_solids.append(sols[0].wrapped)
+            except Exception:
+                continue
+
+        children = []
+        for name, s in session.objects.items():
+            try:
+                sols = s.solids()
+                if (
+                    len(sols) > 1
+                    and individual_solids
+                    and all(
+                        any(sol.wrapped.IsSame(ind) for ind in individual_solids) for sol in sols
+                    )
+                ):
+                    continue
+            except Exception:
+                pass
+            children.append(_labelled_copy(s, name))
         return Compound(label="assembly", children=children)
     if object_name:
         if object_name not in session.objects:
             raise ValueError(
                 f"Unknown object '{object_name}'. Registered: {list(session.objects.keys())}"
             )
-        return _labelled_copy(session.objects[object_name], object_name)
+        return _annotate_compound_children(
+            session, session.objects[object_name], root_label=object_name
+        )
     if session.current_shape is None:
         raise ValueError("No shape in session. Execute code to create geometry first.")
-    return session.current_shape
+    return _annotate_compound_children(session, session.current_shape)
 
 
 def _stl_write(shape, abs_path: str) -> None:

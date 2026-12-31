@@ -154,3 +154,107 @@ def test_validate_step_file_and_triangle_ceiling(tmp_path):
     )
     assert over_tri["passes_gate"] is False
     assert any("1,000,000-triangle ceiling" in r for r in over_tri["reasons"])
+
+
+def test_inverted_solid_caught_by_show_and_validate():
+    from build123d_mcp.tools.validate import validate
+
+    session = Session()
+    # A solid with reversed shell orientation has negative signed volume (hidden by Shape.volume's abs())
+    bad_out = session.execute(
+        "from build123d import *\n"
+        "inv_box = Solid(Box(10, 10, 10).wrapped.Reversed())\n"
+        "show(inv_box, 'inv_box')\n"
+    )
+    assert "Warning: 'inv_box' has 1 inverted solid(s)" in bad_out
+    v_bad = validate(session, "inv_box")
+    assert v_bad.startswith("Validity gate: FAIL")
+    rep_bad = json.loads(v_bad.split("\n", 1)[1])
+    assert rep_bad["inverted_solids"] == 1
+    assert any("negative signed volume" in r for r in rep_bad["reasons"])
+
+    # Normal outward-oriented solid has no warning and passes cleanly
+    good_out = session.execute("good_box = Box(10, 10, 10)\nshow(good_box, 'good_box')\n")
+    assert "inverted solid" not in good_out
+    v_good = validate(session, "good_box")
+    assert v_good.startswith("Validity gate: PASS")
+
+
+def test_validate_escalates_touching_assembly_past_inline_tri_budget(monkeypatch):
+    import build123d_mcp.tools.validate as v
+
+    # Force inline exact check to bail out (>1 triangle) so _gate_report hits fast weld,
+    # and confirm validate() escalates to the isolated subprocess gate where touching
+    # multi-solid Compounds pass 1:1 with bank_candidate().
+    monkeypatch.setattr(v, "_EXACT_INLINE_MAX_TRIS", 1)
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "a = Box(10, 10, 10)\n"
+        "b = Pos(0, 0, 10) * Box(10, 10, 10)\n"
+        "show(Compound(label='assy', children=[a, b]), 'assy')\n"
+    )
+    out = v.validate(session, "assy")
+    assert out.startswith("Validity gate: PASS"), out
+    rep = json.loads(out.split("\n", 1)[1])
+    assert rep["passes_gate"] is True
+    assert rep["mesh_check"] == "exact-subprocess"
+    assert rep["overlapping_pairs"] == 0
+
+
+def test_render_view_camera_facing_and_quarter_wedge_clip():
+    from build123d_mcp.tools.render import _resolve_clip_spec
+
+    # Unsigned 'y' from iso (+1,+1,+1) keeps -Y so the cut interior faces the camera
+    mode, planes = _resolve_clip_spec("y", (1.0, 1.0, 1.0))
+    assert mode == "single" and planes == [("y", (0.0, -1.0, 0.0))]
+    # Unsigned 'y' from front (0,-1,0) keeps +Y so the cut interior faces the -Y camera
+    _, planes_front = _resolve_clip_spec("y", (0.0, -1.0, 0.0))
+    assert planes_front == [("y", (0.0, 1.0, 0.0))]
+    # Explicit '+y' overrides auto-orientation
+    _, planes_plus = _resolve_clip_spec("+y", (1.0, 1.0, 1.0))
+    assert planes_plus == [("y", (0.0, 1.0, 0.0))]
+    # 'xy' quarter-wedge removes (+X, +Y) camera quadrant
+    w_mode, w_planes = _resolve_clip_spec("xy", (1.0, 1.0, 1.0))
+    assert w_mode == "wedge"
+    assert w_planes == [("x", (-1.0, 0.0, 0.0)), ("y", (0.0, -1.0, 0.0))]
+
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "outer = Cylinder(20, 30) - Cylinder(12, 30)\n"
+        "inner = Cylinder(12, 30) - Cylinder(8, 30)\n"
+        "show(outer, 'outer', color='#8D949E')\n"
+        "show(inner, 'inner', color='#C8A84B')\n"
+    )
+    res = render_view(session, direction="iso", clip_plane="xy", format="png")
+    assert "png" in res, res
+    img = Image.open(io.BytesIO(res["png"]))
+    assert img.size == (800, 600)
+
+
+def test_export_propagates_registered_bom_names_into_compound_step(tmp_path):
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "body = Box(30, 30, 10)\n"
+        "bush = Pos(0, 0, 10) * Cylinder(8, 12, align=(Align.CENTER, Align.CENTER, Align.MIN))\n"
+        "show(body, 'Body', color='#9FA5AD')\n"
+        "show(bush, 'Bush', color='#C8A84B')\n"
+        "assy = Compound(label='bushing_assembly', children=[get_object('Body'), get_object('Bush')])\n"
+        "show(assy, 'bushing_assembly')\n"
+    )
+    assy_step = tmp_path / "assy.step"
+    export_file(session, str(assy_step), "step", "bushing_assembly")
+    txt = assy_step.read_text(errors="ignore")
+    assert "PRODUCT('Body'" in txt
+    assert "PRODUCT('Bush'" in txt
+    assert "PRODUCT('COMPOUND'" not in txt
+
+    # Exporting '*' skips the redundant aggregate Compound so solids aren't duplicated (2, not 4)
+    star_step = tmp_path / "star.step"
+    export_file(session, str(star_step), "step", "*")
+    from build123d import import_step
+
+    reimp = import_step(str(star_step))
+    assert len(reimp.solids()) == 2

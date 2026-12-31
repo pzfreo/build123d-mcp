@@ -360,6 +360,33 @@ def _solid_overlaps(
     return overlaps, True
 
 
+def _inverted_solid_indices(shape) -> list[int]:
+    """Return 0-based indices of any Solid with negative signed B-rep volume (inward face normals).
+
+    ``build123d``'s ``Shape.volume`` takes ``abs(props.Mass())``, hiding inside-out solids
+    such as ``Plane.XZ`` profiles revolved around ``+Axis.Z`` (whose plane normal is ``-Y``).
+    OCCT's ``BRepGProp.VolumeProperties_s`` preserves the true sign, allowing ``show()`` and
+    ``validate()`` to flag inverted orientation before booleans produce complement geometry.
+    """
+    try:
+        from build123d_mcp.occt.BRepGProp import BRepGProp
+        from build123d_mcp.occt.GProp import GProp_GProps
+
+        solids = shape.solids()
+    except Exception:
+        return []
+    inverted: list[int] = []
+    for idx, solid in enumerate(solids):
+        try:
+            props = GProp_GProps()
+            BRepGProp.VolumeProperties_s(solid.wrapped, props)
+            if float(props.Mass()) < -_EPS:
+                inverted.append(idx)
+        except Exception:
+            continue
+    return inverted
+
+
 def _gate_report(
     shape,
     exact: bool = False,
@@ -412,16 +439,28 @@ def _gate_report(
         brep_valid = bool(BRepCheck_Analyzer(shape.wrapped).IsValid())
     except Exception:
         brep_valid = False
+    inverted_solids = _inverted_solid_indices(shape)
 
     # Early exit if requested and the B-rep itself is already non-viable:
     # avoid expensive mesh tessellation / stitching and pairwise overlap sweeps
     # when the solid is already guaranteed to fail the gate.
     if early_exit and (
-        not brep_valid or volume <= _EPS or open_edges > 0 or nonmanifold_edges > 0 or n_solids == 0
+        not brep_valid
+        or bool(inverted_solids)
+        or volume <= _EPS
+        or open_edges > 0
+        or nonmanifold_edges > 0
+        or n_solids == 0
     ):
         early_reasons: list[str] = []
         if not brep_valid:
             early_reasons.append("B-rep is not well-formed (BRepCheck failed)")
+        if inverted_solids:
+            early_reasons.append(
+                f"{len(inverted_solids)} inverted solid(s) with negative signed volume "
+                f"(inward face normals, solid index(es) {inverted_solids}) — common with "
+                "Plane.XZ + revolve(axis=Axis.Z); use revolve(axis=-Axis.Z) or .oriented()"
+            )
         if volume <= _EPS:
             early_reasons.append("zero/degenerate volume")
         if open_edges:
@@ -525,6 +564,12 @@ def _gate_report(
     reasons: list[str] = []
     if not brep_valid:
         reasons.append("B-rep is not well-formed (BRepCheck failed)")
+    if inverted_solids:
+        reasons.append(
+            f"{len(inverted_solids)} inverted solid(s) with negative signed volume "
+            f"(inward face normals, solid index(es) {inverted_solids}) — common with "
+            "Plane.XZ + revolve(axis=Axis.Z); use revolve(axis=-Axis.Z) or .oriented()"
+        )
     if volume <= _EPS:
         reasons.append("zero/degenerate volume")
     if open_edges:
@@ -652,6 +697,7 @@ def _gate_report(
 
     passes = (
         brep_valid
+        and not inverted_solids
         and watertight_manifold
         and not mesh_nonmanifold
         and not mesh_open
@@ -666,6 +712,7 @@ def _gate_report(
     return {
         "passes_gate": passes,
         "n_solids": n_solids,
+        "inverted_solids": len(inverted_solids),
         "volume": volume,
         "overlap_check": "exact" if overlap_checked else "undetermined",
         "overlapping_pairs": len(overlaps),
@@ -1537,7 +1584,19 @@ def _validate_gate(session, shape) -> dict:
     from build123d_mcp.tools._bounded import _is_large
 
     if not _is_large([shape]):
-        return _gate_report(shape)
+        inline_report = _gate_report(shape)
+        # If the shape had few B-rep faces (below _is_large) yet tessellated past
+        # _EXACT_INLINE_MAX_TRIS (e.g. a multi-solid assembly with curved/knurled faces),
+        # _gate_report fell back to the fast coordinate-weld check — which merges
+        # distinct touching bodies in a Compound by proximity and misses open edges.
+        # Escalate to the isolated out-of-process exact gate so validate() agrees 1:1
+        # with export() and bank_candidate() on touching multi-part assemblies.
+        if inline_report.get("mesh_check") != "fast":
+            return inline_report
+        mesh = _mesh_gate_out_of_process(session, shape)
+        if mesh is None:
+            return inline_report
+        return _gate_report(shape, exact=True, mesh_override=mesh)
     mesh = _mesh_gate_out_of_process(session, shape)
     return _gate_report(
         shape,

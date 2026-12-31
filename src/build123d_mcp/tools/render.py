@@ -72,7 +72,103 @@ _QUALITY = {
     "high": {"linear_deflection": 0.0005, "angular_deflection": 0.02},
 }
 
-_VALID_FORMATS = ("png", "svg", "dxf", "both")
+_VALID_CLIP_PLANES = ("x", "y", "z", "+x", "-x", "+y", "-y", "+z", "-z", "xy", "xz", "yz")
+
+
+def _shape_color_rgb(shape) -> tuple[float, float, float] | None:
+    """Extract (r, g, b) floats in [0, 1] from a build123d shape.color if present."""
+    col = getattr(shape, "color", None)
+    if col is None:
+        return None
+    try:
+        rgba = tuple(col)
+        if len(rgba) >= 3:
+            return (float(rgba[0]), float(rgba[1]), float(rgba[2]))
+    except Exception:
+        pass
+    try:
+        q = col.wrapped.GetRGB()
+        return (float(q.Red()), float(q.Green()), float(q.Blue()))
+    except Exception:
+        return None
+
+
+def _view_direction_vector(
+    direction: str, azimuth: float, elevation: float
+) -> tuple[float, float, float]:
+    """Effective camera position unit vector for clip-plane auto-orientation."""
+    base_dir = "iso" if direction == "sheet" else direction
+    dx, dy, dz = _camera_direction(base_dir)[0]
+    up = _camera_direction(base_dir)[1]
+    if azimuth == 0.0 and elevation == 0.0:
+        return (dx, dy, dz)
+
+    def _rot(v, k, rad):
+        kl = math.sqrt(k[0] * k[0] + k[1] * k[1] + k[2] * k[2])
+        if kl < 1e-12:
+            return v
+        kx, ky, kz = k[0] / kl, k[1] / kl, k[2] / kl
+        ca, sa = math.cos(rad), math.sin(rad)
+        dot = kx * v[0] + ky * v[1] + kz * v[2]
+        cx = ky * v[2] - kz * v[1]
+        cy = kz * v[0] - kx * v[2]
+        cz = kx * v[1] - ky * v[0]
+        return (
+            v[0] * ca + cx * sa + kx * dot * (1.0 - ca),
+            v[1] * ca + cy * sa + ky * dot * (1.0 - ca),
+            v[2] * ca + cz * sa + kz * dot * (1.0 - ca),
+        )
+
+    d = (dx, dy, dz)
+    if azimuth != 0.0:
+        d = _rot(d, up, math.radians(azimuth))
+    if elevation != 0.0:
+        rx = d[1] * up[2] - d[2] * up[1]
+        ry = d[2] * up[0] - d[0] * up[2]
+        rz = d[0] * up[1] - d[1] * up[0]
+        d = _rot(d, (rx, ry, rz), math.radians(elevation))
+    return d
+
+
+def _resolve_clip_spec(
+    clip_plane: str, view_vec: tuple[float, float, float]
+) -> tuple[str, list[tuple[str, tuple[float, float, float]]]]:
+    """Return ('single'|'wedge', [(axis, keep_normal), ...]).
+
+    - Explicit '+x'/'-x' keeps the requested +axis or -axis half-space.
+    - Unsigned 'x'/'y'/'z' keeps the half-space AWAY from the camera so the cut plane
+      faces the viewer instead of leaving the uncut exterior blocking the cut.
+    - 'xy'/'xz'/'yz' performs a 270-deg 3/4 quarter-wedge cutaway removing the quadrant
+      facing the camera while preserving the other three quadrants.
+    """
+    axis_idx = {"x": 0, "y": 1, "z": 2}
+    unit_vec = {
+        ("x", 1): (1.0, 0.0, 0.0),
+        ("x", -1): (-1.0, 0.0, 0.0),
+        ("y", 1): (0.0, 1.0, 0.0),
+        ("y", -1): (0.0, -1.0, 0.0),
+        ("z", 1): (0.0, 0.0, 1.0),
+        ("z", -1): (0.0, 0.0, -1.0),
+    }
+    if clip_plane in ("+x", "-x", "+y", "-y", "+z", "-z"):
+        sgn = 1 if clip_plane[0] == "+" else -1
+        ax = clip_plane[1]
+        return "single", [(ax, unit_vec[(ax, sgn)])]
+    if clip_plane in ("x", "y", "z"):
+        v_comp = view_vec[axis_idx[clip_plane]]
+        keep_sgn = -1 if v_comp >= 0.0 else 1
+        return "single", [(clip_plane, unit_vec[(clip_plane, keep_sgn)])]
+    if clip_plane in ("xy", "xz", "yz"):
+        planes = []
+        for ax in (clip_plane[0], clip_plane[1]):
+            v_comp = view_vec[axis_idx[ax]]
+            keep_sgn = -1 if v_comp >= 0.0 else 1
+            planes.append((ax, unit_vec[(ax, keep_sgn)]))
+        return "wedge", planes
+    raise ValueError(
+        f"Unknown clip_plane '{clip_plane}'. Use: x, y, z, +x, -x, +y, -y, +z, -z, xy, xz, yz"
+    )
+
 
 # Wall-clock budget for tessellating ALL of a render's shapes out-of-process.
 # Kept safely below WorkerSession._RENDER_TIMEOUT (120s) so the bounded subprocess
@@ -97,6 +193,9 @@ class _RenderBudgetExceeded(RuntimeError):
     than spending the *remaining* op-budget on the unbounded SVG fallback — which,
     after both stages are already near their limits, could push the op past the
     parent watchdog and SIGKILL the session (the very failure the budgets prevent)."""
+
+
+_VALID_FORMATS = ("png", "svg", "dxf", "both")
 
 
 def _resolve_shapes(session, objects: str):
@@ -259,9 +358,53 @@ def _add_label_actors(renderer, labels) -> None:
         renderer.AddActor(actor)
 
 
-def _build_vtk_meshes(shape_data, clip_plane: str, clip_at: float | None):
+def _vtk_clip_half(poly, origin, normal):
+    import vtk
+
+    plane = vtk.vtkPlane()
+    plane.SetOrigin(*origin)
+    plane.SetNormal(*normal)
+    clipper = vtk.vtkClipPolyData()
+    clipper.SetInputData(poly)
+    clipper.SetClipFunction(plane)
+    clipper.SetInsideOut(False)
+    clipper.Update()
+    return clipper.GetOutput()
+
+
+def _build_vtk_meshes(
+    shape_data,
+    clip_plane: str,
+    clip_at: float | None,
+    view_vec: tuple[float, float, float] = (1.0, 1.0, 1.0),
+):
     """Build clipped, normal-oriented (vtkPolyData, (r, g, b)) items once per render."""
     import vtk
+
+    # Compute global centroid across all shapes so multi-part assemblies clip on one shared plane
+    all_xs: list[float] = []
+    all_ys: list[float] = []
+    all_zs: list[float] = []
+    if clip_plane and clip_at is None:
+        for _n, vert_tuples, _t, _c in shape_data:
+            if vert_tuples:
+                xs = [v[0] for v in vert_tuples]
+                ys = [v[1] for v in vert_tuples]
+                zs = [v[2] for v in vert_tuples]
+                all_xs.extend((min(xs), max(xs)))
+                all_ys.extend((min(ys), max(ys)))
+                all_zs.extend((min(zs), max(zs)))
+    gcx = (min(all_xs) + max(all_xs)) / 2.0 if all_xs else 0.0
+    gcy = (min(all_ys) + max(all_ys)) / 2.0 if all_ys else 0.0
+    gcz = (min(all_zs) + max(all_zs)) / 2.0 if all_zs else 0.0
+
+    def _plane_origin(ax: str) -> tuple[float, float, float]:
+        val = clip_at if clip_at is not None else {"x": gcx, "y": gcy, "z": gcz}[ax]
+        return {"x": (val, 0.0, 0.0), "y": (0.0, val, 0.0), "z": (0.0, 0.0, val)}[ax]
+
+    clip_mode, clip_planes = (
+        _resolve_clip_spec(clip_plane, view_vec) if clip_plane else ("none", [])
+    )
 
     built = []
     for i, (_name, vert_tuples, tri_list, obj_color) in enumerate(shape_data):
@@ -280,29 +423,23 @@ def _build_vtk_meshes(shape_data, clip_plane: str, clip_at: float | None):
         poly.SetPoints(points)
         poly.SetPolys(cells)
 
-        if clip_plane:
-            if clip_at is not None:
-                origin = {"x": (clip_at, 0, 0), "y": (0, clip_at, 0), "z": (0, 0, clip_at)}[
-                    clip_plane
-                ]
-            else:
-                bounds = poly.GetBounds()  # xmin, xmax, ymin, ymax, zmin, zmax
-                cx = (bounds[0] + bounds[1]) / 2
-                cy = (bounds[2] + bounds[3]) / 2
-                cz = (bounds[4] + bounds[5]) / 2
-                origin = {"x": (cx, 0, 0), "y": (0, cy, 0), "z": (0, 0, cz)}[clip_plane]
-            normal = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[clip_plane]
-
-            plane = vtk.vtkPlane()
-            plane.SetOrigin(*origin)
-            plane.SetNormal(*normal)
-
-            clipper = vtk.vtkClipPolyData()
-            clipper.SetInputData(poly)
-            clipper.SetClipFunction(plane)
-            clipper.SetInsideOut(False)
-            clipper.Update()
-            poly = clipper.GetOutput()
+        if clip_mode == "single":
+            ax, normal = clip_planes[0]
+            poly = _vtk_clip_half(poly, _plane_origin(ax), normal)
+        elif clip_mode == "wedge":
+            # Disjoint 3/4 wedge decomposition: (~A) U (A & ~B) removes only the
+            # camera-facing quadrant (A & B) with zero duplicate triangles.
+            (ax_a, keep_a), (ax_b, keep_b) = clip_planes
+            orig_a, orig_b = _plane_origin(ax_a), _plane_origin(ax_b)
+            front_a_normal = (-keep_a[0], -keep_a[1], -keep_a[2])
+            part_back_a = _vtk_clip_half(poly, orig_a, keep_a)
+            part_front_a = _vtk_clip_half(poly, orig_a, front_a_normal)
+            part_wedge_b = _vtk_clip_half(part_front_a, orig_b, keep_b)
+            appender = vtk.vtkAppendPolyData()
+            appender.AddInputData(part_back_a)
+            appender.AddInputData(part_wedge_b)
+            appender.Update()
+            poly = appender.GetOutput()
 
         # Compute vertex normals so Phong shading works on both B-rep tessellations
         # and imported mesh shells (STL), where face orientations may be inconsistent.
@@ -314,7 +451,10 @@ def _build_vtk_meshes(shape_data, clip_plane: str, clip_at: float | None):
         normals_filter.Update()
         poly = normals_filter.GetOutput()
 
-        rgb = _color_to_rgb(obj_color if obj_color else _PALETTE[i % len(_PALETTE)])
+        if isinstance(obj_color, tuple) and len(obj_color) == 3:
+            rgb = obj_color
+        else:
+            rgb = _color_to_rgb(obj_color if obj_color else _PALETTE[i % len(_PALETTE)])
         built.append((poly, rgb))
     return built
 
@@ -364,7 +504,8 @@ def _vtk_render_tesselated(
 
     _ensure_display()
 
-    built_meshes = _build_vtk_meshes(shape_data, clip_plane, clip_at)
+    view_vec = _view_direction_vector(direction, azimuth, elevation)
+    built_meshes = _build_vtk_meshes(shape_data, clip_plane, clip_at, view_vec=view_vec)
     if not built_meshes:
         raise RuntimeError("No geometry to render")
 
@@ -599,7 +740,7 @@ def _do_render_png(
     # on a complex part can't blow the op-timeout and SIGKILL the session.
     meshes, failed = _tessellate_shapes_bounded(shapes, tess, tess_budget_s)
     shape_data = [
-        (name, meshes[name][0], meshes[name][1], obj_color)
+        (name, meshes[name][0], meshes[name][1], obj_color or _shape_color_rgb(shape))
         for name, shape, obj_color in shapes
         if name in meshes
     ]
@@ -767,8 +908,8 @@ def _viewport_origin_for(direction: str, shapes, azimuth: float, elevation: floa
     return origin, up, look_at
 
 
-def _clip_shapes(shapes, clip_plane, clip_at):
-    """Split each shape at the requested plane, keeping the +normal side.
+def _clip_shapes(shapes, clip_plane, clip_at, view_vec=(1.0, 1.0, 1.0)):
+    """Split each shape at the requested plane (or 3/4 wedge), keeping the target side.
 
     Falls back to the unclipped shape if split is unsupported for the type.
     """
@@ -777,22 +918,34 @@ def _clip_shapes(shapes, clip_plane, clip_at):
 
     from build123d import Plane, Vector
 
+    clip_mode, clip_planes = _resolve_clip_spec(clip_plane, view_vec)
+
+    def _split_keep(shp, ax: str, normal: tuple[float, float, float]):
+        if clip_at is not None:
+            origin = {"x": (clip_at, 0, 0), "y": (0, clip_at, 0), "z": (0, 0, clip_at)}[ax]
+        else:
+            bb = shp.bounding_box()
+            c = bb.center()
+            origin = {"x": (c.X, 0, 0), "y": (0, c.Y, 0), "z": (0, 0, c.Z)}[ax]
+        plane = Plane(origin=Vector(*origin), z_dir=Vector(*normal))
+        halves = shp.split(plane, keep=None)
+        return halves[0] if isinstance(halves, tuple) else halves
+
     clipped_shapes = []
     for name, shape, color in shapes:
-        if clip_at is not None:
-            origin = {"x": (clip_at, 0, 0), "y": (0, clip_at, 0), "z": (0, 0, clip_at)}[clip_plane]
-        else:
-            c = shape.center()
-            origin = {"x": (c.X, 0, 0), "y": (0, c.Y, 0), "z": (0, 0, c.Z)}[clip_plane]
-        normal = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[clip_plane]
-        plane = Plane(origin=Vector(*origin), z_dir=Vector(*normal))
         try:
-            halves = shape.split(plane, keep=None)
-            # split with keep=None returns a tuple of (positive_side, negative_side);
-            # invert=False in PNG path means we keep the +normal side
-            kept = halves[0] if isinstance(halves, tuple) else halves
+            if clip_mode == "single":
+                ax, normal = clip_planes[0]
+                kept = _split_keep(shape, ax, normal)
+            else:
+                (ax_a, keep_a), (ax_b, keep_b) = clip_planes
+                front_a = (-keep_a[0], -keep_a[1], -keep_a[2])
+                back_a_part = _split_keep(shape, ax_a, keep_a)
+                front_a_part = _split_keep(shape, ax_a, front_a)
+                wedge_b_part = _split_keep(front_a_part, ax_b, keep_b)
+                kept = back_a_part + wedge_b_part
         except Exception:
-            kept = shape  # fall back to unclipped if split is unsupported for the shape type
+            kept = shape
         clipped_shapes.append((name, kept, color))
     return clipped_shapes
 
@@ -826,7 +979,8 @@ def _do_render_svg(shapes, direction, clip_plane, clip_at, azimuth, elevation) -
     from build123d import ExportSVG
 
     _require_surfaces(shapes, "SVG")
-    clipped_shapes = _clip_shapes(shapes, clip_plane, clip_at)
+    view_vec = _view_direction_vector(direction, azimuth, elevation)
+    clipped_shapes = _clip_shapes(shapes, clip_plane, clip_at, view_vec=view_vec)
 
     origin, up, look_at = _viewport_origin_for(direction, clipped_shapes, azimuth, elevation)
 
@@ -879,7 +1033,8 @@ def _do_render_dxf(shapes, direction, clip_plane, clip_at, azimuth, elevation) -
     from build123d import ExportDXF, LineType
 
     _require_surfaces(shapes, "DXF")
-    clipped_shapes = _clip_shapes(shapes, clip_plane, clip_at)
+    view_vec = _view_direction_vector(direction, azimuth, elevation)
+    clipped_shapes = _clip_shapes(shapes, clip_plane, clip_at, view_vec=view_vec)
 
     origin, up, look_at = _viewport_origin_for(direction, clipped_shapes, azimuth, elevation)
 
@@ -1150,9 +1305,11 @@ def render_view(
     if quality not in _QUALITY:
         raise ValueError(f"Unknown quality '{quality}'. Use: preview, standard, high")
 
-    clip_plane = clip_plane.lower()
-    if clip_plane and clip_plane not in ("x", "y", "z"):
-        raise ValueError(f"Unknown clip_plane '{clip_plane}'. Use: x, y, z")
+    clip_plane = clip_plane.lower().strip()
+    if clip_plane and clip_plane not in _VALID_CLIP_PLANES:
+        raise ValueError(
+            f"Unknown clip_plane '{clip_plane}'. Use: x, y, z, +x, -x, +y, -y, +z, -z, xy, xz, yz"
+        )
 
     format = format.lower()
     if format not in _VALID_FORMATS:

@@ -328,9 +328,17 @@ class Session:
 
         session_ref.namespace["annotate"] = annotate
 
-        def show(shape: Any, name: str | None = None) -> None:
+        def show(shape: Any, name: str | None = None, color: Any = None) -> None:
             if name is None:
                 name = "shape"
+            if color is not None:
+                try:
+                    from build123d import Color
+
+                    shape = copy.copy(shape)
+                    shape.color = color if isinstance(color, Color) else Color(color)
+                except Exception:
+                    pass
             session_ref.register_object(name, shape)
             access = session_ref.object_access_text(name)
             session_ref.current_shape = shape
@@ -341,6 +349,18 @@ class Session:
                 print(f"Registered '{name}': volume={vol:.4g} mm³, faces={faces}; {access}")
             except Exception:
                 print(f"Registered '{name}'; {access}")
+            try:
+                from build123d_mcp.tools.validate import _inverted_solid_indices
+
+                inv = _inverted_solid_indices(shape)
+                if inv:
+                    print(
+                        f"Warning: '{name}' has {len(inv)} inverted solid(s) with negative signed "
+                        "volume (inward face normals — common with Plane.XZ + revolve(axis=Axis.Z); "
+                        "use revolve(axis=-Axis.Z)). Booleans on an inverted solid will corrupt geometry."
+                    )
+            except Exception:
+                pass
 
         self.namespace["show"] = show
 
