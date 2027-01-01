@@ -22,9 +22,20 @@ measure geometry, fix mistakes, and export files such as STEP, STL, SVG, and
 DXF. Instead of writing a whole CAD script blindly, the assistant can build a
 part in small steps and check the result as it goes.
 
-On the public [CADGenBench](https://huggingface.co/spaces/HuggingAI4Engineering/CADGenBench)
-leaderboard in June 2026, using build123d-mcp raised the same model's score from
-0.360 to 0.457 and CAD validity from 88% to 100%.
+It is strongest at editing existing CAD files and producing valid output. On
+[CADGenBench](https://huggingface.co/spaces/HuggingAI4Engineering/CADGenBench) in
+August 2026, with Claude Opus 5:
+
+| | build123d directly | With build123d-mcp 0.3.81 |
+|---|---:|---:|
+| Editing score | 0.621 | **0.706** |
+| Generation score | **0.631** | 0.596 |
+| Overall score | 0.627 | **0.639** |
+| Valid files | 75/81 | **80/81** |
+
+These are single runs with different prompts, not a controlled comparison. The
+build123d-mcp run is verified on the leaderboard; the direct run is not.
+[More detail](https://experimentsin3d.substack.com/p/i-asked-claude-what-would-help-it).
 
 ## Pick Your Setup
 
@@ -81,8 +92,13 @@ when it needs the CAD tools.
 
 ### Claude Code
 
-Add this to your project's `.mcp.json`, or to `~/.claude/mcp.json` for global
-use:
+To add it for all your projects:
+
+```bash
+claude mcp add --scope user build123d-mcp -- uv tool run --python 3.12 build123d-mcp@latest
+```
+
+To share it with a project instead, put this in `.mcp.json` at the project root:
 
 ```json
 {
@@ -95,7 +111,39 @@ use:
 }
 ```
 
-Restart Claude Code after editing.
+Restart Claude Code and approve the project server if asked. Then run `/mcp` to
+check that it is connected.
+
+### Codex
+
+Codex does not read `.mcp.json`. To add the server for all your projects:
+
+```bash
+codex mcp add build123d-mcp -- uv tool run --python 3.12 build123d-mcp@latest
+codex mcp get build123d-mcp
+```
+
+That writes to `~/.codex/config.toml`. The first start downloads the CAD
+libraries and some CAD operations are slow, so raise the timeouts: add these two
+lines under the existing `[mcp_servers.build123d-mcp]` entry in that file.
+
+```toml
+startup_timeout_sec = 120
+tool_timeout_sec = 300
+```
+
+To set it up for one project instead, put this in `.codex/config.toml` there.
+Codex ignores that file until you trust the project.
+
+```toml
+[mcp_servers.build123d-mcp]
+command = "uv"
+args = ["tool", "run", "--python", "3.12", "build123d-mcp@latest"]
+startup_timeout_sec = 120
+tool_timeout_sec = 300
+```
+
+Start a new Codex session after any change.
 
 ### Claude Desktop
 
@@ -131,7 +179,7 @@ Open **Settings -> MCP** and add a new server entry, or edit
 }
 ```
 
-### VS Code, Continue, Cline, Codex CLI
+### VS Code, Continue, Cline
 
 Use the same command and arguments in whichever MCP config your AI app or
 extension reads. The exact filename varies by app, but the server command is the
