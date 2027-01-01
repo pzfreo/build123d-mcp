@@ -16,6 +16,11 @@
 - augura 0.1.9: `analyze_printability` measures the overhanging area of curved faces, so
   larger horizontal holes and rounded bottom edges now get a warning.
 
+### Fixed
+
+- `from build123d_mcp.occt.TopoDS import TopoDS` works on build123d 0.15, with both the
+  `TopoDS.Face` and `TopoDS.Face_s` spellings.
+
 ## v0.4.1
 
 ### Added

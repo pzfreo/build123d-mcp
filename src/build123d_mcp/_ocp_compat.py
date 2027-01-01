@@ -12,6 +12,7 @@ from build123d_mcp.occt.BRep import BRep_Tool
 from build123d_mcp.occt.BRepOffset import BRepOffset, BRepOffset_Good
 from build123d_mcp.occt.ShapeAnalysis import ShapeAnalysis_FreeBounds
 from build123d_mcp.occt.TopLoc import TopLoc_Location
+from build123d_mcp.occt.TopoDS import TopoDS
 
 if BINDING == "nanocct":
     from build123d_mcp.occt.NCollection import (
@@ -31,12 +32,7 @@ if BINDING == "nanocct":
     ]
     IndexedMapOfShape = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]
     LabelSequence = NCollection_Sequence[TDF_Label]
-
-    # ``nanocct.TopoDS`` is itself the namespace holding the downcasts.
-    from build123d_mcp.occt import TopoDS  # type: ignore[attr-defined]
 else:
-    from build123d_mcp.occt.TopoDS import TopoDS
-
     try:
         from build123d_mcp.occt.TDF import TDF_LabelSequence as LabelSequence  # type: ignore[no-redef]
         from build123d_mcp.occt.TopTools import (  # type: ignore[no-redef]

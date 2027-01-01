@@ -13,7 +13,7 @@ import importlib.util
 import sys
 from collections.abc import Sequence
 from importlib.machinery import ModuleSpec
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 
 def _build123d_binding() -> str:
@@ -46,7 +46,27 @@ class _Alias(importlib.abc.MetaPathFinder, importlib.abc.Loader):
         return importlib.util.spec_from_loader(fullname, self)
 
     def create_module(self, spec: ModuleSpec) -> ModuleType:
-        return importlib.import_module(f"{BINDING}.{spec.name[len(self._PREFIX) :]}")
+        module = importlib.import_module(f"{BINDING}.{spec.name[len(self._PREFIX) :]}")
+        if spec.name == f"{self._PREFIX}TopoDS" and not hasattr(module, "TopoDS"):
+            # OCP groups the downcasts in a ``TopoDS`` object, also spelled ``Face_s``;
+            # nanocct has them directly on the module as ``Face``.
+            casts = {
+                name: getattr(module, name)
+                for name in (
+                    "CompSolid",
+                    "Compound",
+                    "Edge",
+                    "Face",
+                    "Shell",
+                    "Solid",
+                    "Vertex",
+                    "Wire",
+                )
+            }
+            module.TopoDS = SimpleNamespace(  # type: ignore[attr-defined]
+                **casts, **{f"{name}_s": cast for name, cast in casts.items()}
+            )
+        return module
 
     def exec_module(self, module: ModuleType) -> None:
         pass

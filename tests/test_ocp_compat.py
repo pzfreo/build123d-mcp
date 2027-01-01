@@ -70,6 +70,14 @@ def test_compat_names_work_on_the_installed_ocp():
     assert _ocp_compat.to_shell(box.shells()[0].wrapped).ShapeType() == TopAbs_SHELL
 
 
+def test_topods_downcasts_import_the_same_way_on_every_binding():
+    """Models write this import in ``execute()``; nanocct has no ``TopoDS`` object itself."""
+    from build123d_mcp.occt.TopoDS import TopoDS, TopoDS_Face
+
+    face = Box(1, 2, 3).faces()[0].wrapped
+    assert isinstance(TopoDS.Face(face), TopoDS_Face)
+
+
 def test_server_code_never_imports_a_binding_directly():
     """A direct ``from OCP...`` breaks on build123d 0.15, which ships nanocct."""
     direct = re.compile(r"^\s*(from|import) (OCP|nanocct)\b")
