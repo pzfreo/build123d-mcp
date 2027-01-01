@@ -33,7 +33,7 @@ def _restoring_registry():
         tm._tools.update(snapshot)
 
 
-def test_default_keeps_all_optional_tools():
+def test_nothing_is_hidden_unless_asked():
     with _restoring_registry() as tm:
         server.apply_tool_visibility((), has_library=True)
         names = set(tm._tools)
@@ -82,3 +82,10 @@ def test_core_set_takes_extra_tools_and_a_configured_library():
         server.apply_tool_visibility((), enabled_tools=("core", "design_audit"))
         extra = set(tm._tools) - set(server._CORE_TOOLS)
     assert extra == {"design_audit", "search_library", "load_part"}
+
+
+def test_a_drawing_tool_named_explicitly_is_served(capsys):
+    with _restoring_registry() as tm:
+        server.apply_tool_visibility(("drawing",), enabled_tools=("measure", "render_drawing"))
+        assert set(tm._tools) == {"measure", "render_drawing"}
+    assert capsys.readouterr().err == ""

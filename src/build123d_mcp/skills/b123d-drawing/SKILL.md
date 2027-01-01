@@ -8,6 +8,12 @@ description: Create or fix multi-view 2D engineering drawings from build123d geo
 Use this skill when asked to create or fix an engineering drawing for a
 build123d component. Drawings export to a project `drawings/` output directory.
 
+> **Deprecated.** The server's drawing tools used below are off by default and will be
+> removed in 0.5.0. Use draftwright (https://github.com/pzfreo/draftwright) instead.
+> Restarting the server with `--disable-tool-groups none`, or
+> `BUILD123D_DISABLE_TOOL_GROUPS=none`, brings the tools back for the manual pipeline only:
+> `make_drawing` and `build_drawing` have moved to draftwright.
+
 **There are two paths — start with the automatic one.**
 
 1. **Automatic (`make_drawing`)** — one call turns a part (or STEP file) into a
