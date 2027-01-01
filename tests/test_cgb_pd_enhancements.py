@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 
 import pytest
 from PIL import Image
@@ -111,8 +112,11 @@ def test_diff_step_summary_unchanged_and_localized_bbox():
     assert summary["delta_through_openings"] == 1
     assert summary["delta_bbox_min_mm"] == [0.0, 0.0, 0.0]
     assert summary["delta_bbox_max_mm"] == [0.0, 0.0, 0.0]
-    cb = summary["changed_region_bbox_mm"]
-    assert cb is not None
+    # The hole's wall lies inside the top and bottom faces, which changed too.
+    assert summary["changed_region_bbox_mm"] == {
+        "min": [0.0, -20.0, 0.0],
+        "max": [60.0, 20.0, 10.0],
+    }
 
 
 def test_render_view_sheet_produces_2x2_png():
@@ -129,7 +133,7 @@ def test_render_view_sheet_produces_2x2_png():
         render_view(session, direction="sheet", format="svg")
 
 
-def test_validate_step_file_and_triangle_ceiling(tmp_path):
+def test_validate_step_file(tmp_path):
     session = Session()
     session.execute("from build123d import *\nshow(Box(10, 10, 10), 'b')")
     step_path = tmp_path / "b.step"
@@ -141,19 +145,16 @@ def test_validate_step_file_and_triangle_ceiling(tmp_path):
     assert rep["file_bytes"] > 0
     assert rep["mesh_triangles"] >= 12
 
-    # File-size ceiling fails closed
     too_big = validate_step_file(str(step_path), max_file_bytes=10)
     assert too_big["passes_gate"] is False
     assert any("byte ceiling" in r for r in too_big["reasons"])
 
-    # Triangle-count ceiling (>1,000,000) fails closed even if unchecked
-    over_tri = _gate_report(
-        session.objects["b"],
-        exact=True,
-        mesh_override=MeshGateResult.unchecked(triangle_count=1_000_001),
-    )
-    assert over_tri["passes_gate"] is False
-    assert any("1,000,000-triangle ceiling" in r for r in over_tri["reasons"])
+
+def test_a_dense_mesh_alone_does_not_fail_the_gate():
+    session = Session()
+    session.execute("from build123d import *\nshow(Box(10, 10, 10), 'b')")
+    mesh = MeshGateResult(triangle_count=2_000_000, ok=True, refined_verified=True)
+    assert _gate_report(session.objects["b"], exact=True, mesh_override=mesh)["passes_gate"]
 
 
 def test_inverted_solid_caught_by_show_and_validate():
@@ -258,3 +259,203 @@ def test_export_propagates_registered_bom_names_into_compound_step(tmp_path):
 
     reimp = import_step(str(star_step))
     assert len(reimp.solids()) == 2
+
+
+def _bbox(shape):
+    b = shape.bounding_box()
+    return [round(v, 3) + 0.0 for v in (*tuple(b.min), *tuple(b.max))]
+
+
+@pytest.mark.parametrize("name", ["asm", "outer", "turned", "imported", "*", ""])
+def test_exported_assemblies_stay_where_they_are(tmp_path, name):
+    """Moving a Compound leaves its children's own locations behind."""
+    from build123d import import_step
+
+    session = Session()
+    source = tmp_path / "source.step"
+    out = session.execute(
+        "from build123d import *\n"
+        "a = Box(10, 10, 10)\n"
+        "b = Pos(0, 0, 20) * Cylinder(3, 8)\n"
+        "asm = Pos(100, 0, 0) * Compound(label='asm', children=[a, b])\n"
+        "outer = Pos(0, 50, 0) * Compound(label='outer', children=[asm, Pos(5, 5, 50) * Box(2, 3, 4)])\n"
+        "turned = Compound(label='turned', children=[Box(4, 6, 8), Pos(20, 0, 0) * Box(1, 2, 3)])\n"
+        "turned.location = Location((7, 8, 9), (0, 0, 30))\n"
+    )
+    assert not out.startswith("Error"), out
+    if name == "imported":
+        session.execute("show(outer, 'outer')")
+        export_file(session, str(source), "step", "outer")
+        session.objects.clear()
+        session.register_object("imported", import_step(str(source)).moved(_loc(0, 0, 70)))
+        session.current_shape = session.objects["imported"]
+    elif name == "*":
+        session.execute("show(asm, 'asm')\nshow(turned, 'turned')")
+    else:
+        session.execute(f"show({name or 'outer'}, 'shown')")
+        name = name and "shown"
+
+    shapes = list(session.objects.values()) if name == "*" else [session.current_shape]
+    boxes = [_bbox(s) for s in shapes]
+    want = [min(b[i] for b in boxes) for i in range(3)]
+    want += [max(b[i] for b in boxes) for i in range(3, 6)]
+    before = [_bbox(s) for s in shapes]
+    path = tmp_path / "out.step"
+    export_file(session, str(path), "step", name)
+    assert _bbox(import_step(str(path))) == pytest.approx(want, abs=2e-3)
+    assert [_bbox(s) for s in shapes] == before
+
+
+def _loc(*xyz):
+    from build123d import Location
+
+    return Location(xyz)
+
+
+@pytest.mark.parametrize("op", ["+", "-"])
+def test_turning_an_oval_feature_is_not_unchanged(op):
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        "oval = extrude(Ellipse(12, 6), 10)\n"
+        "base = Box(60, 60, 10)\n"
+        f"show(base {op} oval, 'old')\n"
+        f"show(base {op} Rot(0, 0, 90) * oval, 'new')\n"
+    )
+    assert not out.startswith("Error"), out
+    diff = json.loads(diff_step(session, "old", "new"))
+    assert diff["unchanged"] is False
+    assert json.loads(diff_step(session, "old", "old"))["unchanged"] is True
+
+
+@pytest.mark.parametrize("tilt", [0, 10, 30, 45, 60])
+def test_coaxial_stacks_survive_a_tilt(tilt):
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        "part = Cylinder(20, 40) - Cylinder(5, 40) - Pos(0, 0, 10) * Cylinder(9, 20)\n"
+        f"show(Pos(31, 17, 5) * Rot({tilt}, {tilt}, 0) * part, 'p')\n"
+    )
+    assert not out.startswith("Error"), out
+    data = json.loads(inspect_surfaces(session, "p", kinds="cylinder", stacks=True))
+    (stack,) = data["coaxial_stacks"]
+    assert stack["step_count"] == 3
+    assert stack["total_length"] == pytest.approx(40, abs=1e-3)
+
+
+def test_inspect_surfaces_output_is_bounded_and_pages():
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        "with BuildPart() as bp:\n"
+        "    Box(200, 200, 5)\n"
+        "    with GridLocations(12, 12, 14, 14):\n"
+        "        CounterBoreHole(2, 3, 2)\n"
+        "show(bp.part, 'p')\n"
+    )
+    assert not out.startswith("Error"), out
+    seen, offset = 0, 0
+    while offset is not None:
+        text = inspect_surfaces(session, "p", kinds="cylinder", stacks=True, limit=0, offset=offset)
+        assert len(text) < 34_000
+        page = json.loads(text)
+        seen += page["returned"]
+        offset = page.get("next_offset")
+    assert seen == page["matched"] == 392
+    assert page["coaxial_stacks_omitted"] + len(page["coaxial_stacks"]) == 196
+
+
+@pytest.mark.parametrize("kwargs", [{"near": "a,b,c", "near_radius": 1}, {"near_radius": 1}])
+def test_inspect_surfaces_explains_a_bad_near(kwargs):
+    session = Session()
+    session.execute("from build123d import *\nshow(Box(1, 1, 1), 'p')")
+    assert "near" in json.loads(inspect_surfaces(session, "p", **kwargs))["error"]
+
+
+def test_sheet_shows_a_raised_feature_from_above():
+    session = Session()
+    session.execute(
+        "from build123d import *\nshow(Box(40, 40, 4) + Pos(0, 0, 12) * Box(10, 10, 20), 'p')"
+    )
+    image = Image.open(io.BytesIO(render_view(session, direction="sheet")["png"])).convert("L")
+    width = image.width // 2
+    row = [image.getpixel((x, image.height // 4)) for x in range(width)]
+    groups = sum(1 for x in range(1, width) if row[x] < 90 <= row[x - 1])
+    assert groups >= 4  # both sides of the plate and both sides of the post
+
+
+@pytest.mark.parametrize(
+    "clip,kept", [("x", 0.5), ("+x", 0.5), ("z", 0.5), ("xy", 0.75), ("yz", 0.75)]
+)
+def test_vector_clip_removes_the_requested_region(clip, kept):
+    from build123d_mcp.tools.render import _clip_shapes
+
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "show(Box(20, 20, 20) - Cylinder(4, 20), 'a')\n"
+        "show(Compound(children=[Pos(0, 0, 0) * Cylinder(3, 20)]), 'b')\n"
+    )
+    shapes = [(n, s, None) for n, s in session.objects.items()]
+    cut = _clip_shapes(shapes, clip, None)
+    for (_, before, _), (_, after, _) in zip(shapes, cut, strict=True):
+        assert after.volume == pytest.approx(before.volume * kept, rel=1e-6)
+    assert b"<svg" in render_view(session, clip_plane=clip, format="svg")["svg"]
+
+
+def test_clip_that_removes_everything_says_so():
+    session = Session()
+    session.execute("from build123d import *\nshow(Box(10, 10, 10), 'p')")
+    with pytest.raises(ValueError, match="removes everything"):
+        render_view(session, clip_plane="+x", clip_at=50)
+
+
+def test_show_color_keeps_the_registered_object_and_reports_a_bad_color():
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        "p = Box(1, 1, 1)\n"
+        "show(p, 'p', color='red')\n"
+        "assert get_object('p') is p and p.color is not None\n"
+        "show(Box(1, 1, 1), 'q', color='notacolor')\n"
+    )
+    assert "Error" not in out.split("Warning")[0], out
+    assert "Warning: color 'notacolor' ignored" in out
+
+
+@pytest.mark.parametrize("child", [None, MeshGateResult.unchecked()])
+def test_an_unfinished_escalation_keeps_the_inline_defects(monkeypatch, child):
+    import time
+
+    import build123d_mcp.tools.validate as v
+
+    inline = {"passes_gate": False, "mesh_check": "fast", "reasons": ["defect"]}
+    started = []
+
+    def escalate(session, shape, start):
+        started.append(start)
+        return child
+
+    monkeypatch.setattr(v, "_gate_report", lambda s: inline)
+    monkeypatch.setattr(v, "_mesh_gate_out_of_process", escalate)
+    session = Session()
+    session.execute("from build123d import *\nshow(Box(1, 1, 1), 'p')")
+    before = time.monotonic()
+    assert v._validate_gate(session, session.objects["p"]) is inline
+    assert before <= started[0] <= time.monotonic()
+
+
+def test_parts_of_a_moved_nested_assembly_keep_their_names(tmp_path):
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        "show(Box(30, 30, 10), 'Body')\n"
+        "show(Cylinder(2, 20), 'Bolt')\n"
+        "inner = Pos(0, 0, 40) * Compound(label='inner', children=[Pos(5, 5, 0) * Bolt, Pos(-5, -5, 0) * Bolt])\n"
+        "show(Pos(100, 0, 0) * Compound(label='x', children=[Body, inner]), 'rig')\n"
+    )
+    assert not out.startswith("Error"), out
+    path = tmp_path / "rig.step"
+    export_file(session, str(path), "step", "rig")
+    names = re.findall(r"PRODUCT\('([^']*)'", path.read_text())
+    assert sorted(set(names)) == ["Body", "Bolt", "inner", "rig"]

@@ -33,6 +33,7 @@ _KIND_ALIASES = {
     "freeform": "bspline",
 }
 _HARD_LIMIT = 500
+_MAX_BYTES = 32_000
 
 
 def _parse_kinds(kinds: str | list[str] | tuple[str, ...]) -> set[str]:
@@ -80,7 +81,10 @@ def _parse_near(
         raise ValueError("near must be 'x,y,z' or [x, y, z]")
     if len(parts) != 3:
         raise ValueError("near must have exactly 3 coordinates (x, y, z)")
-    coords = (float(parts[0]), float(parts[1]), float(parts[2]))
+    try:
+        coords = (float(parts[0]), float(parts[1]), float(parts[2]))
+    except (TypeError, ValueError):
+        raise ValueError(f"near must be three numbers 'x,y,z', got {near!r}") from None
     if not all(math.isfinite(c) for c in coords):
         raise ValueError("near coordinates must be finite")
     return coords
@@ -94,7 +98,8 @@ def _canonical_axis(direction: tuple[float, float, float]) -> tuple[float, float
         return (0.0, 0.0, 1.0)
     ux, uy, uz = ax / norm, ay / norm, az / norm
     # Prefer +Z, then +Y, then +X for clean world-coordinate axial spans; otherwise dominant axis > 0.
-    dominant = max((abs(ux), 0), (abs(uy), 1), (abs(uz), 2))[1]
+    # Rounded so numerical noise cannot flip one of two coaxial faces at exactly 45 degrees.
+    dominant = max((round(abs(ux), 6), 0), (round(abs(uy), 6), 1), (round(abs(uz), 6), 2))[1]
     val = (ux, uy, uz)[dominant]
     if val < -1e-12 or (abs(val) <= 1e-12 and (uz < 0 or (uz == 0 and (uy < 0 or ux < 0)))):
         return (-ux, -uy, -uz)
@@ -233,14 +238,16 @@ def _resolve_target_shape(session: Any, target: str = "") -> Any:
     return import_step(path)
 
 
-def _build_coaxial_stacks(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Group coaxial cylinders and cones into axial stacks (stepped bores / stepped shafts)."""
+def _build_coaxial_stacks(
+    rows: list[tuple[dict[str, Any], tuple[float, float, float], tuple[float, float, float]]],
+) -> list[dict[str, Any]]:
+    """Group coaxial cylinders and cones into axial stacks (stepped bores / stepped shafts).
+
+    Each row comes with its unrounded axis and origin: the displayed four decimals
+    are too coarse to recognise a shared axis on a tilted part.
+    """
     groups: list[dict[str, Any]] = []
-    for row in rows:
-        if row["kind"] not in {"cylinder", "cone"}:
-            continue
-        axis = tuple(row["axis"])
-        foot = tuple(row["axis_origin"])
+    for row, axis, foot in rows:
         placed = False
         for grp in groups:
             g_axis = grp["_axis"]
@@ -312,6 +319,7 @@ def inspect_surfaces_data(
     near_radius: float = 0.0,
     stacks: bool = False,
     limit: int = 50,
+    offset: int = 0,
 ) -> dict[str, Any]:
     """Inspect analytic/freeform faces of a build123d Shape, sorted largest-radius then area first."""
     from build123d import Vertex
@@ -329,13 +337,18 @@ def inspect_surfaces_data(
         raise ValueError("near_radius must be finite and >= 0")
     if near_pt is not None and near_radius <= 0:
         raise ValueError("near_radius must be > 0 when near is provided")
+    if near_pt is None and near_radius > 0:
+        raise ValueError("near_radius needs near='x,y,z'")
     if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
         raise ValueError("limit must be an integer >= 0 (0 = up to 500)")
+    if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+        raise ValueError("offset must be 0 or more")
     eff_limit = _HARD_LIMIT if limit == 0 else min(limit, _HARD_LIMIT)
 
     near_vertex = Vertex(*near_pt) if near_pt is not None else None
 
     rows: list[tuple[float, float, dict[str, Any]]] = []
+    coaxial = []
     for face in shape.faces():
         desc = _descriptor(face)
         raw_kind = desc["kind"]
@@ -470,20 +483,60 @@ def inspect_surfaces_data(
 
         row["descriptor"] = desc
         rows.append((sort_radius, area, row))
+        if raw_kind in {"cylinder", "cone"}:
+            coaxial.append((row, axis, foot))
 
     # Largest primary radius first, then largest area first (partup#319 ordering).
     rows.sort(key=lambda item: (-item[0], -item[1]))
     all_rows = [item[2] for item in rows]
-    returned = all_rows[:eff_limit]
+    returned = all_rows[offset : offset + eff_limit]
+    end = offset + len(returned)
     out: dict[str, Any] = {
         "matched": len(all_rows),
         "returned": len(returned),
-        "truncated": len(all_rows) > len(returned),
+        "truncated": end < len(all_rows),
         "surfaces": returned,
     }
+    if end < len(all_rows):
+        out["next_offset"] = end
     if stacks:
-        out["coaxial_stacks"] = _build_coaxial_stacks(all_rows)[:eff_limit]
+        out["coaxial_stacks"] = _build_coaxial_stacks(coaxial)
     return out
+
+
+def _fit(rows: list[dict[str, Any]], max_bytes: int) -> list[dict[str, Any]]:
+    """Leading rows within max_bytes, always at least one."""
+    size = 0
+    for count, row in enumerate(rows):
+        size += len(json.dumps(row, separators=(",", ":"))) + 1
+        if size > max_bytes and count:
+            return rows[:count]
+    return rows
+
+
+def _bound_output(data: dict[str, Any], offset: int) -> None:
+    """Keep the reply near _MAX_BYTES, stating what was left out."""
+    stacks = data.get("coaxial_stacks")
+    budget = _MAX_BYTES
+    if stacks:
+        budget //= 2
+        kept = _fit(stacks, budget)
+        steps = _fit(kept[0]["steps"], budget)
+        if len(steps) < len(kept[0]["steps"]):
+            kept = [
+                {**kept[0], "steps": steps, "steps_omitted": kept[0]["step_count"] - len(steps)}
+            ]
+        if len(kept) < len(stacks):
+            data["coaxial_stacks_omitted"] = len(stacks) - len(kept)
+        data["coaxial_stacks"] = kept
+    surfaces = _fit(data["surfaces"], budget)
+    if len(surfaces) < len(data["surfaces"]):
+        data.update(
+            surfaces=surfaces,
+            returned=len(surfaces),
+            truncated=True,
+            next_offset=offset + len(surfaces),
+        )
 
 
 def inspect_surfaces(
@@ -497,6 +550,7 @@ def inspect_surfaces(
     near_radius: float = 0.0,
     stacks: bool = False,
     limit: int = 50,
+    offset: int = 0,
 ) -> str:
     """MCP tool entrypoint: inspect filtered analytic surfaces sorted largest-first."""
     try:
@@ -511,7 +565,9 @@ def inspect_surfaces(
             near_radius=near_radius,
             stacks=stacks,
             limit=limit,
+            offset=offset,
         )
+        _bound_output(data, offset)
         return json.dumps(data, separators=(",", ":"))
     except Exception as exc:
         return json.dumps({"error": f"{type(exc).__name__}: {exc}"[:1500]})

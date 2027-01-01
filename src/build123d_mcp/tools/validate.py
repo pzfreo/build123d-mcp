@@ -105,9 +105,7 @@ _OVERLAP_MIN_VOLUME = 1e-6
 # every face's triangulation, so a wider weld only merges the two sides of a sheet (#462).
 _WELD_TOLERANCE = 1e-7
 
-# Authoritative CADGenBench file-size and mesh-complexity ceilings.
-MAX_STEP_FILE_BYTES = 50_000_000
-MAX_MESH_TRIANGLES = 1_000_000
+_INVERTED_HINT = "rebuild it, or flip it with Solid(solid.wrapped.Reversed())"
 
 _VertexDeflectionKey = tuple[float, float, float]
 _VertexDeflectionEvidence = dict[_VertexDeflectionKey, tuple[float, float]]
@@ -361,12 +359,9 @@ def _solid_overlaps(
 
 
 def _inverted_solid_indices(shape) -> list[int]:
-    """Return 0-based indices of any Solid with negative signed B-rep volume (inward face normals).
+    """0-based indices of solids with negative signed volume (inward face normals).
 
-    ``build123d``'s ``Shape.volume`` takes ``abs(props.Mass())``, hiding inside-out solids
-    such as ``Plane.XZ`` profiles revolved around ``+Axis.Z`` (whose plane normal is ``-Y``).
-    OCCT's ``BRepGProp.VolumeProperties_s`` preserves the true sign, allowing ``show()`` and
-    ``validate()`` to flag inverted orientation before booleans produce complement geometry.
+    In a compound the volumes are summed, so one inside-out solid is hidden by the rest.
     """
     try:
         from build123d_mcp.occt.BRepGProp import BRepGProp
@@ -458,10 +453,10 @@ def _gate_report(
         if inverted_solids:
             early_reasons.append(
                 f"{len(inverted_solids)} inverted solid(s) with negative signed volume "
-                f"(inward face normals, solid index(es) {inverted_solids}) — common with "
-                "Plane.XZ + revolve(axis=Axis.Z); use revolve(axis=-Axis.Z) or .oriented()"
+                f"(inward face normals, solid index(es) {inverted_solids}) — "
+                f"{_INVERTED_HINT}"
             )
-        if volume <= _EPS:
+        if volume <= _EPS and not inverted_solids:
             early_reasons.append("zero/degenerate volume")
         if open_edges:
             early_reasons.append(
@@ -559,7 +554,6 @@ def _gate_report(
     mesh_refined_incomplete = mesh_ok and mesh_refined_untri_faces > 0
     mesh_nmv_flag = mesh_ok and mesh_nmv > 0
     mesh_vdefl_flag = mesh_ok and mesh_vdefl > 0
-    mesh_over_ceiling = mesh_tris > MAX_MESH_TRIANGLES
 
     reasons: list[str] = []
     if not brep_valid:
@@ -567,10 +561,10 @@ def _gate_report(
     if inverted_solids:
         reasons.append(
             f"{len(inverted_solids)} inverted solid(s) with negative signed volume "
-            f"(inward face normals, solid index(es) {inverted_solids}) — common with "
-            "Plane.XZ + revolve(axis=Axis.Z); use revolve(axis=-Axis.Z) or .oriented()"
+            f"(inward face normals, solid index(es) {inverted_solids}) — "
+            f"{_INVERTED_HINT}"
         )
-    if volume <= _EPS:
+    if volume <= _EPS and not inverted_solids:
         reasons.append("zero/degenerate volume")
     if open_edges:
         reasons.append(f"{open_edges} open edge(s) — not watertight (open shell or unsewn faces)")
@@ -612,11 +606,6 @@ def _gate_report(
             "coordinate proximity but isn't conformal there (a patched/healed face whose "
             "polygon endpoint is genuinely off-vertex); a strict mesh sanity "
             "check rejects this even though it BRepCheck-validates"
-        )
-    if mesh_over_ceiling:
-        reasons.append(
-            f"mesh has {mesh_tris:,} triangles, exceeding the {MAX_MESH_TRIANGLES:,}-triangle "
-            "ceiling enforced by strict CAD/mesh evaluators"
         )
     if n_solids == 0 and not open_edges and not nonmanifold_edges:
         reasons.append("closed surface but no solid body — wrap the faces in Solid() before export")
@@ -705,7 +694,6 @@ def _gate_report(
         and not mesh_refined_incomplete
         and not mesh_nmv_flag
         and not mesh_vdefl_flag
-        and not mesh_over_ceiling
         and volume > _EPS
         and n_solids >= 1
     )
@@ -1327,8 +1315,7 @@ def _mesh_defects_exact(
             )
         if max_triangles is not None and len(triangles) > max_triangles:
             # Over the perf budget; bail before the slow stitch so the caller
-            # falls back to the fast check rather than hanging. Preserve triangle_count
-            # so hard triangle-ceiling violations (>1,000,000) still fail deterministically.
+            # falls back to the fast check rather than hanging.
             return MeshGateResult.unchecked(triangle_count=len(triangles))
 
         parent = list(range(len(vertices)))
@@ -1584,6 +1571,7 @@ def _validate_gate(session, shape) -> dict:
     from build123d_mcp.tools._bounded import _is_large
 
     if not _is_large([shape]):
+        started = time.monotonic()
         inline_report = _gate_report(shape)
         # If the shape had few B-rep faces (below _is_large) yet tessellated past
         # _EXACT_INLINE_MAX_TRIS (e.g. a multi-solid assembly with curved/knurled faces),
@@ -1593,8 +1581,8 @@ def _validate_gate(session, shape) -> dict:
         # with export() and bank_candidate() on touching multi-part assemblies.
         if inline_report.get("mesh_check") != "fast":
             return inline_report
-        mesh = _mesh_gate_out_of_process(session, shape)
-        if mesh is None:
+        mesh = _mesh_gate_out_of_process(session, shape, started)
+        if mesh is None or not mesh.ok:
             return inline_report
         return _gate_report(shape, exact=True, mesh_override=mesh)
     mesh = _mesh_gate_out_of_process(session, shape)
@@ -1605,7 +1593,7 @@ def _validate_gate(session, shape) -> dict:
     )
 
 
-def _mesh_gate_out_of_process(session, shape) -> MeshGateResult | None:
+def _mesh_gate_out_of_process(session, shape, started=None) -> MeshGateResult | None:
     """Serialise the shape to a temp STEP and run the exact mesh gate in the same
     hard-bounded subprocess ``export()`` uses. Returns ``MeshGateResult`` or
     ``None`` (→ ``"skipped"``) if it timed out, the host blocks child processes, or
@@ -1617,7 +1605,7 @@ def _mesh_gate_out_of_process(session, shape) -> MeshGateResult | None:
     from build123d_mcp.tools._budget import op_budget
     from build123d_mcp.tools.export import _write_step
 
-    t0 = time.monotonic()
+    t0 = time.monotonic() if started is None else started
     work = tempfile.mkdtemp(prefix="b123d_validate_")
     step = os.path.join(work, "s.step")
     try:
@@ -1647,14 +1635,15 @@ def validate_step_file(
     step_path: str,
     *,
     timeout: float = 180.0,
-    max_file_bytes: int = MAX_STEP_FILE_BYTES,
+    max_file_bytes: int = 0,
     require_mesh_verified: bool = True,
 ) -> dict:
     """Validate an on-disk STEP file end-to-end (file size + B-rep + subprocess mesh gate).
 
     Intended for post-hoc packaging, preflight round-trip gates, and multi-candidate
     reviewers where no live worker session is at risk and unverified/timed-out meshes
-    must fail closed when ``require_mesh_verified`` is True.
+    must fail closed when ``require_mesh_verified`` is True. ``max_file_bytes`` lets a
+    caller apply its destination's own size limit (0 = no limit).
     """
     import os
 

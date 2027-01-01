@@ -332,13 +332,13 @@ class Session:
             if name is None:
                 name = "shape"
             if color is not None:
-                try:
-                    from build123d import Color
+                from build123d import Color
 
-                    shape = copy.copy(shape)
+                # Set on the shape itself: the registry holds that exact object.
+                try:
                     shape.color = color if isinstance(color, Color) else Color(color)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    print(f"Warning: color {color!r} ignored ({exc})")
             session_ref.register_object(name, shape)
             access = session_ref.object_access_text(name)
             session_ref.current_shape = shape
@@ -350,14 +350,13 @@ class Session:
             except Exception:
                 print(f"Registered '{name}'; {access}")
             try:
-                from build123d_mcp.tools.validate import _inverted_solid_indices
+                from build123d_mcp.tools.validate import _INVERTED_HINT, _inverted_solid_indices
 
                 inv = _inverted_solid_indices(shape)
                 if inv:
                     print(
                         f"Warning: '{name}' has {len(inv)} inverted solid(s) with negative signed "
-                        "volume (inward face normals — common with Plane.XZ + revolve(axis=Axis.Z); "
-                        "use revolve(axis=-Axis.Z)). Booleans on an inverted solid will corrupt geometry."
+                        f"volume; {_INVERTED_HINT}. Booleans on an inverted solid go wrong."
                     )
             except Exception:
                 pass
@@ -749,6 +748,7 @@ class Session:
             near_radius: float = 0.0,
             stacks: bool = False,
             limit: int = 50,
+            offset: int = 0,
         ) -> dict:
             """Filtered analytic surface & coaxial bore/boss stack inventory → dict
             (surfaces sorted largest-radius first, each carrying sense='concave'|'convex'|'planar',
@@ -767,6 +767,7 @@ class Session:
                 near_radius=near_radius,
                 stacks=stacks,
                 limit=limit,
+                offset=offset,
             )
             print(
                 f"inspect_surfaces: {data['returned']}/{data['matched']} surface(s)"

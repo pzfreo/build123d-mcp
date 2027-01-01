@@ -1180,6 +1180,7 @@ class WorkerSession:
         near_radius: float = 0.0,
         stacks: bool = False,
         limit: int = 50,
+        offset: int = 0,
     ) -> str:
         raise NotImplementedError
 

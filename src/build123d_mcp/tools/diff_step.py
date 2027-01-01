@@ -8,7 +8,7 @@ from collections import defaultdict
 
 from build123d_mcp.tools._recognition import resolve_analysis, transform_vector
 from build123d_mcp.tools.inspect_features import compact
-from build123d_mcp.tools.measure import _betti
+from build123d_mcp.tools.measure import _betti, _inertia
 
 _MAX_ROWS = 50
 
@@ -48,6 +48,24 @@ def _feature_hosts(analysis, report, side):
     return hosts
 
 
+def _edge_signature(shape, shift=(0, 0, 0)):
+    def point(value):
+        return tuple(round(float(v) + d, 5) or 0.0 for v, d in zip(value, shift))
+
+    rows = []
+    for edge in shape.edges():
+        kind = str(edge.geom_type).rsplit(".", 1)[-1]
+        if kind == "CIRCLE" and edge.is_closed:
+            geometry = (point(edge.arc_center), round(edge.radius, 5))
+        else:
+            geometry = (
+                *sorted((point(edge.position_at(0)), point(edge.position_at(1)))),
+                point(edge.position_at(0.5)),
+            )
+        rows.append((kind, round(edge.length, 5), geometry))
+    return sorted(rows)
+
+
 def _translated_boundary(before, old_id, after, new_id, delta):
     """An area centroid shift is motion only if the whole boundary follows it."""
     if before is None or after is None:
@@ -56,24 +74,7 @@ def _translated_boundary(before, old_id, after, new_id, delta):
     if old_face is None or new_face is None:
         return False
 
-    def signature(face, shift):
-        def point(value):
-            return tuple(round(float(v) + d, 5) for v, d in zip(value, shift))
-
-        rows = []
-        for edge in face.edges():
-            kind = str(edge.geom_type).rsplit(".", 1)[-1]
-            if kind == "CIRCLE" and edge.is_closed:
-                geometry = (point(edge.arc_center), round(edge.radius, 5))
-            else:
-                geometry = (
-                    *sorted((point(edge.position_at(0)), point(edge.position_at(1)))),
-                    point(edge.position_at(0.5)),
-                )
-            rows.append((kind, round(edge.length, 5), geometry))
-        return sorted(rows)
-
-    return signature(old_face, delta) == signature(new_face, (0, 0, 0))
+    return _edge_signature(old_face, delta) == _edge_signature(new_face)
 
 
 def face_diff(
@@ -301,38 +302,48 @@ def _bind_references(value, before, after, side="new"):
 
 
 def _changed_region_bbox(unmatched_old, unmatched_new, before_geometry, after_geometry):
-    """Exact 3D bounding box enclosing all changed/added/removed faces in caller frame."""
-    mins = [math.inf, math.inf, math.inf]
-    maxs = [-math.inf, -math.inf, -math.inf]
-    found = False
+    """Caller-frame box around every changed, added or removed face, each taken whole.
+
+    None if a changed face cannot be located: a smaller box would be misleading.
+    """
+    from build123d import CenterOf
+
+    boxes = []
     for rows, geom in ((unmatched_old, before_geometry), (unmatched_new, after_geometry)):
-        mapped = geom.mapped_faces if geom is not None else {}
+        if geom is None:
+            continue
         for row in rows:
-            face = mapped.get(row.get("id"))
-            if face is not None:
-                try:
-                    bb = face.bounding_box()
-                    pts = ((bb.min.X, bb.min.Y, bb.min.Z), (bb.max.X, bb.max.Y, bb.max.Z))
-                    for p in pts:
-                        for k in range(3):
-                            mins[k] = min(mins[k], float(p[k]))
-                            maxs[k] = max(maxs[k], float(p[k]))
-                    found = True
-                    continue
-                except Exception:
-                    pass
-            c = row.get("centroid")
-            if isinstance(c, list) and len(c) == 3:
-                for k in range(3):
-                    mins[k] = min(mins[k], float(c[k]))
-                    maxs[k] = max(maxs[k], float(c[k]))
-                found = True
-    if not found:
+            faces = [geom.mapped_faces[row["id"]]] if row["id"] in geom.mapped_faces else []
+            if not faces:
+                # Free-form kinds are named differently on each side, so match on size
+                # and position; several equal matches are all included.
+                faces = [
+                    f
+                    for f in geom.shape.faces()
+                    if abs(f.area - row["area"]) <= 1e-4
+                    and math.dist(tuple(f.center(CenterOf.MASS)), row["centroid"]) <= 1e-4
+                ]
+            if not faces:
+                return None
+            boxes += [f.bounding_box() for f in faces]
+    if not boxes:
         return None
     return {
-        "min": [round(v, 4) or 0.0 for v in mins],
-        "max": [round(v, 4) or 0.0 for v in maxs],
+        "min": [round(min(getattr(b.min, k) for b in boxes), 4) or 0.0 for k in "XYZ"],
+        "max": [round(max(getattr(b.max, k) for b in boxes), 4) or 0.0 for k in "XYZ"],
     }
+
+
+def _same_geometry(before, after) -> bool:
+    """Edges and mass distribution agree, which face areas and centroids cannot show:
+    an oval boss turned on its centre keeps both."""
+    if before.source_sha256 == after.source_sha256:
+        return True
+    a, b = _inertia(before.shape), _inertia(after.shape)
+    scale = max(1.0, *(abs(v) for v in a.values()))
+    if any(abs(a[k] - b[k]) > 1e-6 * scale for k in a):
+        return False
+    return _edge_signature(before.shape) == _edge_signature(after.shape)
 
 
 def _build_diff_summary(before, after, feature_changes_count: int, fdiff: dict) -> dict:
@@ -379,8 +390,9 @@ def _build_diff_summary(before, after, feature_changes_count: int, fdiff: dict) 
         and bbox_max_shift <= 1e-3
         and (d_solids in (0, None))
         and (d_open in (0, None))
+        and _same_geometry(before, after)
     )
-    return {
+    out = {
         "unchanged": unchanged,
         "delta_volume_mm3": round(dvol, 6) or 0.0,
         "delta_volume_pct": round(dpct, 6) or 0.0,
@@ -393,6 +405,12 @@ def _build_diff_summary(before, after, feature_changes_count: int, fdiff: dict) 
         "delta_dimensions_mm": ddims,
         "changed_region_bbox_mm": None if unchanged else fdiff.get("changed_region_bbox_mm"),
     }
+    if not unchanged and feature_changes_count == 0 and no_face_deltas:
+        out["note"] = (
+            "The shape changed although every face kept its area and centre, so no face is "
+            "listed: compare renders, or the volume of a boolean difference."
+        )
+    return out
 
 
 def diff_step(session, old: str, new: str, render: bool = False) -> str | dict:

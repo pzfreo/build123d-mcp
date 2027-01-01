@@ -381,7 +381,7 @@ def _build_vtk_meshes(
     """Build clipped, normal-oriented (vtkPolyData, (r, g, b)) items once per render."""
     import vtk
 
-    # Compute global centroid across all shapes so multi-part assemblies clip on one shared plane
+    # Middle of the box around all shapes, so multi-part assemblies clip on one shared plane
     all_xs: list[float] = []
     all_ys: list[float] = []
     all_zs: list[float] = []
@@ -459,7 +459,31 @@ def _build_vtk_meshes(
     return built
 
 
-def _attach_actors(renderer, built_meshes) -> int:
+def _edge_actor(poly):
+    """Dark lines along sharp edges and cut outlines."""
+    import vtk
+
+    clean = vtk.vtkCleanPolyData()  # weld per-face meshes so tangent joins stay unmarked
+    clean.SetInputData(poly)
+    edges = vtk.vtkFeatureEdges()
+    edges.SetInputConnection(clean.GetOutputPort())
+    edges.SetFeatureAngle(25.0)
+    edges.NonManifoldEdgesOff()
+    edges.ManifoldEdgesOff()
+    edges.ColoringOff()
+    mapper = vtk.vtkPolyDataMapper()
+    mapper.SetInputConnection(edges.GetOutputPort())
+    mapper.ScalarVisibilityOff()
+    mapper.SetResolveCoincidentTopologyToPolygonOffset()
+    actor = vtk.vtkActor()
+    actor.SetMapper(mapper)
+    actor.GetProperty().SetColor(0.1, 0.1, 0.1)
+    actor.GetProperty().SetLineWidth(1.5)
+    actor.GetProperty().LightingOff()
+    return actor
+
+
+def _attach_actors(renderer, built_meshes, edges: bool = False) -> int:
     import vtk
 
     count = 0
@@ -475,6 +499,8 @@ def _attach_actors(renderer, built_meshes) -> int:
         prop.SetSpecular(0.2)
         prop.SetInterpolationToPhong()
         renderer.AddActor(actor)
+        if edges:
+            renderer.AddActor(_edge_actor(poly))
         count += 1
     return count
 
@@ -529,7 +555,14 @@ def _vtk_render_tesselated(
             ren = vtk.vtkRenderer()
             ren.SetViewport(*vp)
             ren.SetBackground(*bg)
-            _attach_actors(ren, built_meshes)
+            # Each panel removes the half nearest its own camera.
+            if clip_plane:
+                turn = (azimuth, elevation) if cam_dir == "iso" else (0.0, 0.0)
+                built_meshes = _build_vtk_meshes(
+                    shape_data, clip_plane, clip_at, _view_direction_vector(cam_dir, *turn)
+                )
+            # Seen square on, a raised face shades like the one below it, so draw edges.
+            _attach_actors(ren, built_meshes, edges=parallel)
 
             title_actor = vtk.vtkTextActor()
             title_actor.SetInput(title)
@@ -908,46 +941,62 @@ def _viewport_origin_for(direction: str, shapes, azimuth: float, elevation: floa
     return origin, up, look_at
 
 
+def _bounds(shapes) -> tuple[list[float], list[float]]:
+    boxes = [shape.bounding_box() for _name, shape, _color in shapes]
+    return (
+        [min(getattr(b.min, k) for b in boxes) for k in "XYZ"],
+        [max(getattr(b.max, k) for b in boxes) for k in "XYZ"],
+    )
+
+
+def _check_clip_leaves_something(shapes, clip_plane, clip_at, view_vecs) -> None:
+    low, high = _bounds(shapes)
+    for view_vec in view_vecs:
+        cuts = _resolve_clip_spec(clip_plane, view_vec)[1]
+        axes = [("xyz".index(axis), sum(keep)) for axis, keep in cuts]
+        if all(high[i] <= clip_at if sign > 0 else low[i] >= clip_at for i, sign in axes):
+            spans = ", ".join(f"{'xyz'[i]} {low[i]:g} to {high[i]:g}" for i, _ in axes)
+            raise ValueError(
+                f"clip_at={clip_at:g} with clip_plane='{clip_plane}' removes everything "
+                f"(the model spans {spans})"
+            )
+
+
 def _clip_shapes(shapes, clip_plane, clip_at, view_vec=(1.0, 1.0, 1.0)):
-    """Split each shape at the requested plane (or 3/4 wedge), keeping the target side.
-
-    Falls back to the unclipped shape if split is unsupported for the type.
-    """
+    """Cut the half or quarter that clip_plane removes off every shape, matching the PNG:
+    one shared plane, at the middle of everything drawn unless clip_at is given."""
     if not clip_plane:
-        return list(shapes)
+        return shapes
 
-    from build123d import Plane, Vector
+    from build123d import Align, Box, Compound, Pos
 
-    clip_mode, clip_planes = _resolve_clip_spec(clip_plane, view_vec)
-
-    def _split_keep(shp, ax: str, normal: tuple[float, float, float]):
-        if clip_at is not None:
-            origin = {"x": (clip_at, 0, 0), "y": (0, clip_at, 0), "z": (0, 0, clip_at)}[ax]
+    low, high = _bounds(shapes)
+    margin = 1.0 + max(h - lo for lo, h in zip(low, high))
+    start, stop = [v - margin for v in low], [v + margin for v in high]
+    for axis, keep in _resolve_clip_spec(clip_plane, view_vec)[1]:
+        i = "xyz".index(axis)
+        at = (low[i] + high[i]) / 2.0 if clip_at is None else clip_at
+        if sum(keep) > 0:
+            stop[i] = at
         else:
-            bb = shp.bounding_box()
-            c = bb.center()
-            origin = {"x": (c.X, 0, 0), "y": (0, c.Y, 0), "z": (0, 0, c.Z)}[ax]
-        plane = Plane(origin=Vector(*origin), z_dir=Vector(*normal))
-        halves = shp.split(plane, keep=None)
-        return halves[0] if isinstance(halves, tuple) else halves
+            start[i] = at
+    sizes = [b - a for a, b in zip(start, stop)]
+    if min(sizes) <= 0:
+        return shapes
+    removed = Pos(*start) * Box(*sizes, align=(Align.MIN, Align.MIN, Align.MIN))
 
-    clipped_shapes = []
+    clipped = []
     for name, shape, color in shapes:
-        try:
-            if clip_mode == "single":
-                ax, normal = clip_planes[0]
-                kept = _split_keep(shape, ax, normal)
-            else:
-                (ax_a, keep_a), (ax_b, keep_b) = clip_planes
-                front_a = (-keep_a[0], -keep_a[1], -keep_a[2])
-                back_a_part = _split_keep(shape, ax_a, keep_a)
-                front_a_part = _split_keep(shape, ax_a, front_a)
-                wedge_b_part = _split_keep(front_a_part, ax_b, keep_b)
-                kept = back_a_part + wedge_b_part
-        except Exception:
-            kept = shape
-        clipped_shapes.append((name, kept, color))
-    return clipped_shapes
+        solid = bool(shape.solids())
+        pieces = []
+        for body in shape.solids() if solid else [shape]:
+            cut = body.cut(removed)
+            for part in cut if isinstance(cut, (list, tuple)) else [cut]:
+                if part is not None:
+                    pieces.extend(part.solids() if solid else part.faces())
+        if pieces:
+            clipped.append((name, Compound(pieces), color))
+    return clipped
 
 
 def _require_surfaces(shapes, fmt: str) -> None:
@@ -1444,6 +1493,13 @@ def render_view(
         return result
 
     result["render_mode"] = "3d"
+    if clip_plane and clip_at is not None:
+        panels = ("top", "front", "side", "iso") if direction == "sheet" else (direction,)
+        views = [
+            _view_direction_vector(d, *((azimuth, elevation) if d == panels[-1] else (0.0, 0.0)))
+            for d in panels
+        ]
+        _check_clip_leaves_something(shapes, clip_plane, clip_at, views)
 
     # Resolve labels up-front so validation errors surface before any rendering work.
     labels: list[tuple[tuple[float, float, float], str]] = []

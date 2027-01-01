@@ -34,75 +34,101 @@ _TMP_PREFIX = "export-tmp-"
 
 def _labelled_copy(shape, label: str):
     """Return a shallow copy of `shape` with `.label` set, preserving any
-    existing color and anytree Compound children without mutating session.objects."""
-    children = getattr(shape, "children", None)
-    if children:
-        from build123d import Compound
-
-        copied_children = [_labelled_copy(ch, getattr(ch, "label", "") or "") for ch in children]
-        comp = Compound(label=label, children=copied_children)
-        if getattr(shape, "color", None) is not None:
-            comp.color = shape.color
-        return comp
+    existing color. Used to carry session names through to the exported
+    file without mutating the original shape in session.objects."""
     c = copy.copy(shape)
-    c.parent = None
     c.label = label
     return c
 
 
-def _annotate_compound_children(session, shape, root_label: str | None = None):
-    """Propagate registered show() names (and colors) onto unlabelled Compound children."""
-    children = getattr(shape, "children", None)
-    effective_root_label = (
-        root_label if root_label is not None else (getattr(shape, "label", "") or "")
-    )
-    if not children or not getattr(session, "objects", None):
-        return _labelled_copy(shape, effective_root_label) if root_label is not None else shape
+def _placed_children(shape):
+    """(child, copy of it as the assembly really holds it) pairs, or None.
 
+    Moving a Compound moves only its own ``wrapped``: ``children`` keep their old
+    positions and can become separate copies. The sub-shapes inside ``wrapped`` are
+    the truth, so each copy takes its geometry from there. None when the two cannot
+    be lined up.
+    """
+    from build123d_mcp.occt.TopoDS import TopoDS_Iterator
+
+    children = tuple(getattr(shape, "children", None) or ())
+    placed = []
+    iterator = TopoDS_Iterator(shape.wrapped)
+    while iterator.More():
+        placed.append(iterator.Value())
+        iterator.Next()
+    if not children or len(placed) != len(children):
+        return None
+    pairs = []
+    for child, sub in zip(children, placed):
+        faces = len(child.faces())
+        c = copy.copy(child)
+        c.parent = None
+        c.wrapped = sub
+        if len(c.faces()) != faces:
+            return None
+        pairs.append((child, c))
+    return pairs
+
+
+def _registered_match(session, part):
+    """(name, shape) of the show() registration this part is an instance of, or None.
+
+    One in the same place wins; otherwise any that shares the geometry, newest first."""
+    solids = part.solids()
+    instance = None
+    for name, registered in reversed(session.objects.items()):
+        others = registered.solids()
+        pairs = [(part.wrapped, registered.wrapped)]
+        if len(solids) == len(others) == 1:
+            pairs.append((solids[0].wrapped, others[0].wrapped))
+        if any(a.IsSame(b) for a, b in pairs):
+            return name, registered
+        if instance is None and any(a.IsPartner(b) for a, b in pairs):
+            instance = name, registered
+    return instance
+
+
+def _name_children(session, shape, label: str):
+    """A copy of an assembly whose unlabelled parts carry their show() names and
+    colors, so the STEP product tree names them. Geometry is unchanged."""
     from build123d import Compound
 
-    reg_items = list(session.objects.items())
-    updated_children = []
-    for child in children:
-        lbl = getattr(child, "label", "") or ""
-        matched_name = None
-        matched_obj = None
-        for reg_name, reg_obj in reg_items:
-            if reg_obj is shape:
-                continue
-            try:
-                if child is reg_obj or child.wrapped.IsSame(reg_obj.wrapped):
-                    matched_name, matched_obj = reg_name, reg_obj
-                    break
-                child_sols = child.solids()
-                reg_sols = reg_obj.solids()
-                if (
-                    len(child_sols) == 1
-                    and len(reg_sols) == 1
-                    and child_sols[0].wrapped.IsSame(reg_sols[0].wrapped)
-                ):
-                    matched_name, matched_obj = reg_name, reg_obj
-                    break
-            except Exception:
-                continue
-        child_label = (
-            matched_name if (matched_name and (not lbl or lbl.upper() == "COMPOUND")) else lbl
-        )
-        c = _labelled_copy(child, child_label)
-        if (
-            matched_obj is not None
-            and getattr(c, "color", None) is None
-            and getattr(matched_obj, "color", None) is not None
-        ):
-            c.color = matched_obj.color
-        updated_children.append(c)
-    comp = Compound(
-        label=effective_root_label or "assembly",
-        children=updated_children,
-    )
+    pairs = _placed_children(shape)
+    if pairs is None:
+        return _labelled_copy(shape, label)
+    named = []
+    for child, c in pairs:
+        match = _registered_match(session, c)
+        own = getattr(child, "label", "") or ""
+        if match and (not own or own.upper() == "COMPOUND"):
+            own = match[0]
+        color = getattr(child, "color", None) or (match and getattr(match[1], "color", None))
+        c = _name_children(session, c, own)
+        if color is not None:
+            c.color = color
+        named.append(c)
+    assembly = Compound(label=label, children=named)
     if getattr(shape, "color", None) is not None:
-        comp.color = shape.color
-    return comp
+        assembly.color = shape.color
+    return assembly
+
+
+def _redundant_assemblies(session) -> list[str]:
+    """Registered assemblies whose every solid is also registered on its own.
+
+    Exporting "*" leaves them out, or each part would be written twice."""
+    solids = {name: shape.solids() for name, shape in session.objects.items()}
+    single = [
+        found[0].wrapped
+        for name, found in solids.items()
+        if len(found) == 1 and not getattr(session.objects[name], "children", None)
+    ]
+    return [
+        name
+        for name, found in solids.items()
+        if len(found) > 1 and all(any(s.wrapped.IsSame(one) for one in single) for s in found)
+    ]
 
 
 def _resolve_shape(session, object_name: str):
@@ -111,44 +137,21 @@ def _resolve_shape(session, object_name: str):
             raise ValueError("No named objects in session. Use show() to register shapes first.")
         from build123d import Compound
 
-        # Skip registered aggregate Compounds whose member solids are all already registered
-        # individually in session.objects so export(object_name="*") doesn't double-export parts.
-        individual_solids = []
-        for s in session.objects.values():
-            try:
-                sols = s.solids()
-                if len(sols) == 1 and not getattr(s, "children", None):
-                    individual_solids.append(sols[0].wrapped)
-            except Exception:
-                continue
-
-        children = []
-        for name, s in session.objects.items():
-            try:
-                sols = s.solids()
-                if (
-                    len(sols) > 1
-                    and individual_solids
-                    and all(
-                        any(sol.wrapped.IsSame(ind) for ind in individual_solids) for sol in sols
-                    )
-                ):
-                    continue
-            except Exception:
-                pass
-            children.append(_labelled_copy(s, name))
+        skipped = _redundant_assemblies(session)
+        children = [_labelled_copy(s, n) for n, s in session.objects.items() if n not in skipped]
         return Compound(label="assembly", children=children)
     if object_name:
         if object_name not in session.objects:
             raise ValueError(
                 f"Unknown object '{object_name}'. Registered: {list(session.objects.keys())}"
             )
-        return _annotate_compound_children(
-            session, session.objects[object_name], root_label=object_name
-        )
+        return _name_children(session, session.objects[object_name], object_name)
     if session.current_shape is None:
         raise ValueError("No shape in session. Execute code to create geometry first.")
-    return _annotate_compound_children(session, session.current_shape)
+    shape = session.current_shape
+    if not getattr(shape, "children", None):
+        return shape
+    return _name_children(session, shape, getattr(shape, "label", "") or "")
 
 
 def _stl_write(shape, abs_path: str) -> None:
@@ -684,21 +687,10 @@ def export_file(session, filename: str, format: str = "step", object_name: str =
             )
         elif step_path is not None:
             from build123d_mcp.tools.validate import (
-                MAX_STEP_FILE_BYTES,
                 MeshGateResult,
                 _run_mesh_gate_subprocess,
             )
 
-            try:
-                step_bytes = os.path.getsize(step_path)
-            except OSError:
-                step_bytes = 0
-            if step_bytes > MAX_STEP_FILE_BYTES:
-                suffix += (
-                    f"\n⚠ VALIDITY GATE FAIL — written STEP is {step_bytes:,} bytes, exceeding "
-                    f"the {MAX_STEP_FILE_BYTES:,}-byte ceiling enforced by strict CAD evaluators. "
-                    "Simplify overly dense freeform/patterned geometry and re-export."
-                )
             # Run the mesh check OUT OF PROCESS for STEP exports. The mesh stitch is
             # dominated by OCC BRepMesh — an un-interruptible native call no
             # in-process budget can stop — so running it in-process risks blocking
