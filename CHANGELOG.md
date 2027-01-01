@@ -14,17 +14,22 @@
 
 - The deprecated drawing tools are off by default, as announced: `inspect_drawing`,
   `view_axes`, `lint_drawing`, `render_drawing`, `save_drawing_annotations` and
-  `suggest_view_layout`. `--disable-tool-groups none` serves them until 0.5.0 removes them.
+  `suggest_view_layout`. `--disable-tool-groups none`, or naming one in `--tools`, serves
+  them until 0.5.0 removes them. Skills, `default_prompt.md` and messages now point to
+  draftwright.
   Reading a supplied drawing (`prepare_drawing`, `crop_drawing`) is unaffected (#465).
 - `inspect_features` and `diff_step` use `specify-pmi` 0.6, the new name of `specify-core`.
   Comparing plates with many holes is much faster (144 holes: about 70 s before, 9 s now);
   smaller parts can take a few seconds longer. More curved changes are matched to a feature
   instead of being listed as unclaimed faces.
 - `diff_step(render=True)` returns before and after pictures side by side.
-- `diff_step` no longer returns `problems`, which specify removed.
+- `diff_step` reports `matching_tie` when a symmetric part fits more than one way. Such
+  features used to be listed as `ambiguous`; they are now paired, and the pairing is a choice.
+- `diff_step` no longer returns `problems`, or `pmi` fields other than `items`: specify
+  removed them.
 
 - `measure()` lists at most 60 rows in `face_inventory` and totals the remaining faces per
-  type as `faces_folded`. `measure(shape)` inside `execute()` still returns every row (#437).
+  type as `faces_folded`, with cylinder counts by diameter. `measure(shape)` inside `execute()` still returns every row (#437).
 - `inspect_features` takes `offset`, and a truncated result gives `next_offset`, so features
   past the first page can be reached. Face descriptors are capped at about 32 KB including
   the generated example, unless a single feature is larger than that (#473).
@@ -32,7 +37,8 @@
 ### Fixed
 
 - `session_state()` straight after importing a large file could time out after 10 seconds
-  and lose the session. It now has 60 seconds (#296).
+  and lose the session. It now has 60 seconds, or `--exec-timeout` if longer, and measures
+  each shape once instead of up to three times (#296).
 
 ### Removed
 

@@ -684,6 +684,7 @@ def test_mcp_library_tools_present_with_library(tmp_path):
     "args, served",
     [
         ((), False),  # off by default since 0.4.0 (#465)
+        (("--disable-tool-groups", "drawing"), False),
         (("--disable-tool-groups", "none"), True),
     ],
 )

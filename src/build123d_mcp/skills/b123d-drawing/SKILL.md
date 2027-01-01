@@ -9,8 +9,10 @@ Use this skill when asked to create or fix an engineering drawing for a
 build123d component. Drawings export to a project `drawings/` output directory.
 
 > **Deprecated.** The server's drawing tools used below are off by default and will be
-> removed in 0.5.0. If they are not listed, use draftwright, or restart the server with
-> `--disable-tool-groups none`.
+> removed in 0.5.0. Use draftwright (https://github.com/pzfreo/draftwright) instead.
+> Restarting the server with `--disable-tool-groups none`, or
+> `BUILD123D_DISABLE_TOOL_GROUPS=none`, brings the tools back for the manual pipeline only:
+> `make_drawing` and `build_drawing` have moved to draftwright.
 
 **There are two paths — start with the automatic one.**
 
@@ -34,9 +36,9 @@ patterns, location dims, and section views).
 Before drawing anything, build and inspect the geometry:
 
 ```
-mcp__build123d-mcp__execute  — build the part in the session
-mcp__build123d-mcp__measure  — confirm volume, bbox, face count
-mcp__build123d-mcp__render_view (save_to='/tmp/preview.png') — visual sanity check
+execute  — build the part in the session
+measure  — confirm volume, bbox, face count
+render_view (save_to='/tmp/preview.png') — visual sanity check
 ```
 
 In the build step, register the part under a stable name with `show(part, "part")`
@@ -152,7 +154,7 @@ the part against a cutting box yourself, or a fully bespoke multi-part sheet.
 ## Step 3 — Verify
 
 ```
-mcp__build123d-mcp__render_drawing(svg_path='drawings/part_name.svg', save_to='/tmp/dwg.png')
+render_drawing(svg_path='drawings/part_name.svg', save_to='/tmp/dwg.png')
 ```
 
 Review the rendered PNG before moving on: check the views are upright and
@@ -163,8 +165,8 @@ here as cramped leaders — fix them with the builder (Step 2) if they matter.
 Then preserve the label metadata and check the exported file itself:
 
 ```
-mcp__build123d-mcp__save_drawing_annotations(svg_path='drawings/part_name.svg')
-mcp__build123d-mcp__inspect_drawing(svg_path='drawings/part_name.svg')
+save_drawing_annotations(svg_path='drawings/part_name.svg')
+inspect_drawing(svg_path='drawings/part_name.svg')
 ```
 
 build123d renders text as glyph paths, so label strings are irrecoverable from
@@ -305,7 +307,7 @@ title block footprint and warns when views collide with it or with each other:
 ```
 # TB_W comes from choose_scale() — do NOT hardcode 150.0, it is 120.0 on A4.
 
-mcp__build123d-mcp__suggest_view_layout(
+suggest_view_layout(
     object_name="part",        # name passed to show() in Step 0
     page_w=PAGE_W, page_h=PAGE_H, scale=SCALE,
     title_block_w=TB_W,
@@ -378,9 +380,9 @@ Now verify the axis mapping for each view. `cxs`/`cys`/`czs` are available here;
 the actual numeric values for `look_at`:
 
 ```
-mcp__build123d-mcp__view_axes(viewport_origin=[cxs, cys-DIST, czs], viewport_up=[0,0,1], look_at=[cxs,cys,czs])
-mcp__build123d-mcp__view_axes(viewport_origin=[cxs+DIST, cys, czs], viewport_up=[0,0,1], look_at=[cxs,cys,czs])
-mcp__build123d-mcp__view_axes(viewport_origin=[cxs, cys, czs+DIST], viewport_up=[0,1,0], look_at=[cxs,cys,czs])
+view_axes(viewport_origin=[cxs, cys-DIST, czs], viewport_up=[0,0,1], look_at=[cxs,cys,czs])
+view_axes(viewport_origin=[cxs+DIST, cys, czs], viewport_up=[0,0,1], look_at=[cxs,cys,czs])
+view_axes(viewport_origin=[cxs, cys, czs+DIST], viewport_up=[0,1,0], look_at=[cxs,cys,czs])
 ```
 
 Copy the results into the script as comments — they are the source of truth for the
@@ -527,7 +529,7 @@ show(view_proj["side"][0],  "side_placed")
 show(view_proj["plan"][0],  "plan_placed")
 show(iso,                   "iso_placed")
 
-mcp__build123d-mcp__lint_drawing(
+lint_drawing(
     drawing_scale=SCALE,
     view_shape_names=["front_placed", "side_placed", "plan_placed", "iso_placed"],
 )
@@ -617,7 +619,7 @@ dxf_exp.write(str(output_dir / "part_name.dxf"))
 ## Manual 7 — Verify the SVG with the MCP server
 
 ```
-mcp__build123d-mcp__render_drawing(svg_path='drawings/part_name.svg', save_to='/tmp/dwg.png')
+render_drawing(svg_path='drawings/part_name.svg', save_to='/tmp/dwg.png')
 ```
 
 Review the rendered PNG before moving on.

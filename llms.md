@@ -159,7 +159,7 @@ Return a complete geometric summary of a shape in a single call.
 - `bounding_box` — per-axis min/max, size, and `center`
 - `center_of_mass` — volumetric centroid
 - `inertia` — 6-component tensor: `Ixx/Iyy/Izz/Ixy/Ixz/Iyz`; `inertia_units` states `g·mm²` (density given) or `mm⁵` (volume inertia)
-- `face_inventory` — faces classified as `Plane/Cylinder/Cone/Sphere/Torus/BSpline` with area and type-specific params (e.g. cylinder diameter and axis). Identical faces collapse into one entry with a `count` (4 identical drilled holes → one Cylinder entry, `count: 4`), and non-analytic sliver faces (thread fades) fold into a single `slivers_folded` summary entry. At most 60 rows are listed (10 of them free-form; curved analytic faces are kept ahead of planes, then larger ahead of smaller) and the rest are totalled per type as `faces_folded`, and `measure(shape)["face_inventory"]` inside `execute()` still lists them all
+- `face_inventory` — faces classified as `Plane/Cylinder/Cone/Sphere/Torus/BSpline` with area and type-specific params (e.g. cylinder diameter and axis). Identical faces collapse into one entry with a `count` (4 identical drilled holes → one Cylinder entry, `count: 4`), and non-analytic sliver faces (thread fades) fold into a single `slivers_folded` summary entry. At most 60 rows are listed (10 of them free-form; curved analytic faces are kept ahead of planes, then larger ahead of smaller) and the rest are totalled per type as `faces_folded`, with cylinder counts by diameter (`faces_by_diameter`), and `measure(shape)["face_inventory"]` inside `execute()` still lists them all
 
 Prefer `measure()` over `render_view()` for verifying geometry — numbers are unambiguous.
 
@@ -321,7 +321,7 @@ name wins over an identical path string. With no filters, returns measures plus
 family counts and dimension ranges in under 2 KB. `families="holes,bosses"`
 returns bounded caller-frame feature records; `feature_ids` selects analytic
 face descriptors, with an executable `select_faces` example. `max_features`
-is 1..100; counts remain exact. A truncated result includes `next_offset`: pass it
+is 1..100; counts remain exact. Output is also capped at about 32 KB. A truncated result includes `next_offset`: pass it
 as `offset` to get the next page.
 
 Inside `execute()`, three explicit face-edit primitives need no import:
@@ -391,7 +391,8 @@ features, complete measures, analytic planar motion, unclaimed changes, top-leve
 `feature_boundary_changes` identifies adjoining host faces whose boundaries
 changed with a feature; their centroid changes are not labelled plane motion.
 Lists are bounded with omission counts. Analytic signatures do not prove trim
-contour equality. `render=True` includes specify-pmi's before/after picture.
+contour equality. `matching_tie` appears when a symmetric part fits more than one
+way, so the old/new pairs are one choice of several. `render=True` includes specify-pmi's before/after picture.
 
 Use this for revision verification. The former shape comparison route now
 returns an error directing callers here, including a bare `compare(a, b)`.

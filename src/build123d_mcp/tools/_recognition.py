@@ -334,6 +334,14 @@ def analysis_from_bytes(data: bytes, cache: OrderedDict | None = None) -> Analys
         return cache[digest]
     loaded = api.load(data, name="model.step")
     document = api.analyse(loaded)
+    if document.get("unmeasured_faces"):
+        # specify leaves out every feature on such a face; a partial inventory or
+        # diff would look complete.
+        details = [face["detail"].split(" (")[0] for face in document["unmeasured_faces"]]
+        raise ValueError(
+            f"{'; '.join(details[:5])}. Features on such faces cannot be recognised; "
+            "repair the file first (build123d://skill/repair)."
+        )
     # The byte API keeps recognition on this handle. OCCT is used only for
     # caller placement, exact measures and shared-edge/trim evidence, which the
     # public LoadedPart does not expose.

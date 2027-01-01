@@ -21,3 +21,9 @@ def test_plugin_starts_the_server_the_readme_documents():
     command = " ".join([server["command"], *server["args"]])
     assert command == "uv tool run --python 3.12 build123d-mcp@latest"
     assert command in (ROOT / "README.md").read_text()
+
+
+def test_skills_do_not_hard_code_a_client_tool_prefix():
+    """The prefix depends on how the server was added; the plugin's differs."""
+    for skill in (ROOT / "src/build123d_mcp/skills").glob("*/SKILL.md"):
+        assert "mcp__" not in skill.read_text(encoding="utf-8"), skill

@@ -70,12 +70,16 @@ Subcommands:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_skill_epilog
         + """
-MCP client configuration example:
+Add to Claude Code or Codex:
+  claude mcp add --scope user build123d-mcp -- uv tool run --python 3.12 build123d-mcp@latest
+  codex mcp add build123d-mcp -- uv tool run --python 3.12 build123d-mcp@latest
+
+Configuration for other MCP clients (JSON):
   {
     "mcpServers": {
-      "build123d": {
+      "build123d-mcp": {
         "command": "uv",
-        "args": ["tool", "run", "--python", "3.12", "build123d-mcp", "--library", "/path/to/parts"]
+        "args": ["tool", "run", "--python", "3.12", "build123d-mcp@latest", "--library", "/path/to/parts"]
       }
     }
   }

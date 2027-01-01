@@ -93,10 +93,8 @@ def _dest_exists(target: str, cwd: Path | None = None, skill: str = "modeling") 
     return _dest_file(target, cwd or Path.cwd(), skill).exists()
 
 
-# Prepended to the drawing skill's status line. Phase 1 of #465 announces the
-# move without withdrawing anything — a workflow that works today keeps working,
-# and Phase 2 (when the tools leave the default surface) is where installing it
-# stops making sense.
+# Prepended to the drawing skill's status line (#465). The tools it drives are off
+# by default since 0.4.0; the skill stays installable until they go in 0.5.0.
 DRAWING_DEPRECATED = (
     "NOTE — the drawing skill and the tools it drives are DEPRECATED (#465). "
     "Engineering-drawing generation has moved to draftwright "

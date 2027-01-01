@@ -33,7 +33,7 @@ def _restoring_registry():
         tm._tools.update(snapshot)
 
 
-def test_default_keeps_all_optional_tools():
+def test_nothing_is_hidden_unless_asked():
     with _restoring_registry() as tm:
         server.apply_tool_visibility((), has_library=True)
         names = set(tm._tools)

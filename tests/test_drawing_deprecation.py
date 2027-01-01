@@ -1,7 +1,7 @@
-"""Phase 1 of the drawing-tool deprecation (#465).
+"""The drawing-tool deprecation (#465).
 
-Engineering-drawing generation moves to draftwright, which owns it and publishes
-its own skill. This phase announces the move; nothing is withdrawn.
+Engineering-drawing generation moved to draftwright, which owns it and publishes
+its own skill. The tools here are off by default since 0.4.0 and go in 0.5.0.
 
 The consumer is a model reading text, not a developer reading warnings, so a
 Python DeprecationWarning would be invisible. Two channels reach an agent: the
@@ -225,3 +225,21 @@ def test_version_reports_optional_draftwright_and_interpreter(monkeypatch):
     info = v.version_info()
     assert info["draftwright"] == "1.2.3"
     assert sys.executable in info["python"]
+
+
+def test_default_guidance_does_not_send_agents_to_hidden_tools():
+    from pathlib import Path
+
+    from build123d_mcp.tools import execute
+
+    root = Path(__file__).parents[1]
+    skills = root / "src/build123d_mcp/skills"
+    texts = {
+        name: (skills / name / "SKILL.md").read_text(encoding="utf-8")
+        for name in ("b123d-modeling", "b123d-edit", "b123d-repair")
+    }
+    texts["default prompt"] = (root / "default_prompt.md").read_text(encoding="utf-8")
+    texts["execute messages"] = Path(execute.__file__).read_text(encoding="utf-8")
+    for where, text in texts.items():
+        for name in (*_DRAWING_TOOLS, "b123d-drawing"):
+            assert name not in text, f"{where} names {name}"

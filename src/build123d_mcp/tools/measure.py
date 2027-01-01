@@ -143,6 +143,7 @@ _ANALYTIC_TYPES = frozenset({"Plane", "Cylinder", "Cone", "Sphere", "Torus"})
 
 _MAX_INVENTORY_ROWS = 60
 _MAX_FREEFORM_ROWS = 10
+_MAX_FOLDED_DIAMETERS = 40
 
 
 def _cap_inventory(rows: list) -> list:
@@ -150,7 +151,8 @@ def _cap_inventory(rows: list) -> list:
 
     Free-form rows carry only an area, so few are kept. Rows with a diameter,
     angle or radius outlast planes, since they verify a drawing. The rest is
-    totalled per type. measure() inside execute() still returns every row.
+    totalled per type, with the diameters of folded cylinders so that a small
+    hole is never lost without trace. measure() inside execute() still returns every row.
     """
 
     def largest(items):
@@ -170,25 +172,30 @@ def _cap_inventory(rows: list) -> list:
     rest += ranked[room:]
     keep.sort(key=lambda f: (f["type"], -f["area"]))
     totals: dict = {}
+    diameters: dict = {}
     for f in rest:
         count = f.get("count", 1)
+        if "diameter" in f:
+            diameters[f["diameter"]] = diameters.get(f["diameter"], 0) + count
         total = totals.setdefault(f["type"], {"count": 0, "area": 0.0})
         total["count"] += count
         total["area"] += f["area"] * count
-    return (
-        keep
-        + folded_slivers
-        + [
-            {
-                "type": "faces_folded",
-                "of": kind,
-                "count": total["count"],
-                "total_area": round(total["area"], 4),
-                "note": "not listed; measure(shape)['face_inventory'] in execute() lists all",
-            }
-            for kind, total in sorted(totals.items())
-        ]
-    )
+    folded = []
+    for kind, total in sorted(totals.items()):
+        row = {
+            "type": "faces_folded",
+            "of": kind,
+            "count": total["count"],
+            "total_area": round(total["area"], 4),
+            "note": "not listed; measure(shape)['face_inventory'] in execute() lists all",
+        }
+        if kind == "Cylinder":
+            shown = sorted(diameters)[:_MAX_FOLDED_DIAMETERS]
+            row["faces_by_diameter"] = {str(d): diameters[d] for d in shown}
+            if len(diameters) > len(shown):
+                row["diameters_omitted"] = len(diameters) - len(shown)
+        folded.append(row)
+    return keep + folded_slivers + folded
 
 
 def _condense_inventory(faces: list) -> list:
@@ -590,7 +597,7 @@ def _as_compound(s):
     # Solid or a Compound is unstable — a STEP round-trip flips it either way, and a
     # .solids() extraction / moved import yields a Solid — and clearance answers differ
     # by wrapper: distance_to() reads 0 for a shape contained in a Solid (vs the true
-    # surface gap for a Compound), and on build123d 0.10 an empty boolean (one shape
+    # surface gap for a Compound), and on older build123d an empty boolean (one shape
     # fully inside the other) returns a ShapeList with no .volume. A modeller shape is
     # already a Compound, so this is a no-op there and leaves the common case unchanged.
     from build123d import Compound
