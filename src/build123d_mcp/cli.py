@@ -261,8 +261,9 @@ Part library file format (Python, any .py file under --library path):
         "--tools",
         default=os.environ.get("BUILD123D_TOOLS", ""),
         help="Comma-separated exact tool names to expose. When set, every other tool is "
-        "removed from the advertised MCP surface. Intended for context-sensitive agents "
-        "and controlled evaluations. Overrides BUILD123D_TOOLS.",
+        "removed from the advertised MCP surface. 'core' stands for a small general set "
+        "and can be combined with names, e.g. 'core,design_audit'. Intended for "
+        "context-sensitive agents and controlled evaluations. Overrides BUILD123D_TOOLS.",
     )
     parser.add_argument(
         "--experimental",
