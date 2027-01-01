@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.4.1
+
+### Added
+
+- `render_view(direction="sheet")` puts top, front, right and isometric views in one PNG.
+- `render_view` cutaways: `xy`, `xz` and `yz` remove the quarter facing the camera, and a
+  sign (`+x`, `-x`) chooses the side to keep.
+- `inspect_surfaces` lists a part's faces, largest radius first, with filters for kind, size,
+  position and concave or convex, and can group coaxial bores and bosses. It is also
+  callable inside `execute()`. This makes 42 default tools, 20 with `--tools core`.
+- `diff_step` returns `unchanged` and a `summary` of volume, size and topology changes.
+- `show(shape, name, color="steelblue")` sets the color used in renders and STEP files.
+- `show()` warns about an inside-out solid, and `validate()` fails it.
+
+### Changed
+
+- `clip_plane` `x`, `y` and `z` now remove the half nearest the camera, so the cut is
+  visible. Several objects are cut on one shared plane instead of each at its own middle.
+- STEP assemblies name their parts after the `show()` names. Exporting `*` leaves out an
+  assembly whose parts are all registered separately, so they are not written twice.
+- `validate()` runs the exact mesh check in a separate process when a part is too dense to
+  check inline, so touching parts are no longer failed by the quick check.
+
+### Fixed
+
+- SVG and DXF renders with a `clip_plane` crashed.
+
 ## v0.4.0
 
 ### Added
