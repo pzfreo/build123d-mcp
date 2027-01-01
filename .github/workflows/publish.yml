@@ -30,12 +30,14 @@ jobs:
           echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(a|b|rc)[0-9]+$' \
             || { echo "prerelease tag must be vX.Y.Z(a|b|rc)N, got $tag"; exit 1; }
           uv version "$version"
-      - name: Strip dev suffix for real release
+      - name: Use the tag's version for a release
         if: github.event_name == 'release' && !github.event.release.prerelease
         run: |
-          current=$(grep '^version = ' pyproject.toml | sed 's/version = "\(.*\)"/\1/')
-          base="${current%.dev*}"
-          uv version "$base"
+          tag=${{ github.event.release.tag_name }}
+          version="${tag#v}"
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "release tag must be vX.Y.Z, got $tag"; exit 1; }
+          uv version "$version"
       - run: uv build
       - uses: actions/upload-artifact@v7
         with:
@@ -115,11 +117,10 @@ jobs:
       - uses: astral-sh/setup-uv@v8.2.0
         with:
           enable-cache: true
-      - name: Bump patch version with .dev0 suffix
+      - name: Set the next patch version with .dev0 suffix
         run: |
-          current=$(grep '^version = ' pyproject.toml | sed 's/version = "\(.*\)"/\1/')
-          base="${current%.dev*}"
-          IFS='.' read -r major minor patch <<< "$base"
+          tag=${{ github.event.release.tag_name }}
+          IFS='.' read -r major minor patch <<< "${tag#v}"
           uv version "${major}.${minor}.$((patch + 1)).dev0"
       - name: Sync server.json to the new base version
         run: |
