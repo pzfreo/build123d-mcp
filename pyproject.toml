@@ -23,14 +23,16 @@ classifiers = [
 dependencies = [
     "mcp>=2,<3",
     # build123d is pre-1.0 and 0.x minor bumps may break the API.
-    # CI tests 0.11 and 0.13 (0.13 runs on OCP 8; 0.12 shares 0.11's
-    # OCP 7.9 stack). Bump deliberately.
-    "build123d>=0.11,<0.14",
+    # CI tests 0.12 (OCP 7.9), 0.13 (OCP 8) and 0.15 (nanocct). Installs stay on
+    # 0.13 until bd_warehouse publishes a release that allows 0.15.
+    "build123d>=0.12,<0.16",
     # 0.11 switched build123d's OCP dependency to cadquery-ocp-novtk, which no
     # longer pulls VTK transitively. render.py drives VTK directly, so VTK must
     # be declared explicitly.
     "vtk>=9.3",
-    "bd_warehouse",
+    # Older releases do not cap build123d but fail on 0.15, so without this floor
+    # an installer could pair them.
+    "bd_warehouse>=0.4.0",
     # SVG → PNG rasterisation for 2D drawing review (render_view path).
     # resvg-py ships pre-built Rust wheels for all platforms with no native
     # library dependencies — works out-of-the-box on Linux/macOS/Windows.
@@ -39,11 +41,11 @@ dependencies = [
     # Bundled at runtime so `inspect_drawing`'s docstring promise — and the
     # build123d://drafting cookbook — actually work out of the box.
     # Import name remains `build123d_drafting` (install name ≠ import name).
-    "build123d-drafting-helpers>=0.10.0",
+    "build123d-drafting-helpers>=0.15.6",
     # Stateless STEP feature inspection and revision diffing.
     "specify-pmi>=0.6,<0.7",
     "defusedxml>=0.7.1",
-    "augura>=0.1.8",
+    "augura>=0.1.9",
     "scipy",
     "pillow",
 ]
