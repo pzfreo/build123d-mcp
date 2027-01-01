@@ -141,6 +141,63 @@ def _face_inventory(shape) -> list:
 _ANALYTIC_TYPES = frozenset({"Plane", "Cylinder", "Cone", "Sphere", "Torus"})
 
 
+_MAX_INVENTORY_ROWS = 60
+_MAX_FREEFORM_ROWS = 10
+_MAX_FOLDED_DIAMETERS = 40
+
+
+def _cap_inventory(rows: list) -> list:
+    """Bound the inventory the measure() tool returns (#437).
+
+    Free-form rows carry only an area, so few are kept. Rows with a diameter,
+    angle or radius outlast planes, since they verify a drawing. The rest is
+    totalled per type, with the diameters of folded cylinders so that a small
+    hole is never lost without trace. measure() inside execute() still returns every row.
+    """
+
+    def largest(items):
+        return sorted(items, key=lambda f: -f["area"])
+
+    folded_slivers = [f for f in rows if f["type"] == "slivers_folded"]
+    freeform = largest(
+        f for f in rows if f["type"] not in _ANALYTIC_TYPES and f["type"] != "slivers_folded"
+    )
+    curved = largest(f for f in rows if f["type"] in _ANALYTIC_TYPES and f["type"] != "Plane")
+    planes = largest(f for f in rows if f["type"] == "Plane")
+    keep = freeform[:_MAX_FREEFORM_ROWS]
+    rest = freeform[_MAX_FREEFORM_ROWS:]
+    ranked = curved + planes
+    room = _MAX_INVENTORY_ROWS - len(keep)
+    keep += ranked[:room]
+    rest += ranked[room:]
+    keep.sort(key=lambda f: (f["type"], -f["area"]))
+    totals: dict = {}
+    diameters: dict = {}
+    for f in rest:
+        count = f.get("count", 1)
+        if "diameter" in f:
+            diameters[f["diameter"]] = diameters.get(f["diameter"], 0) + count
+        total = totals.setdefault(f["type"], {"count": 0, "area": 0.0})
+        total["count"] += count
+        total["area"] += f["area"] * count
+    folded = []
+    for kind, total in sorted(totals.items()):
+        row = {
+            "type": "faces_folded",
+            "of": kind,
+            "count": total["count"],
+            "total_area": round(total["area"], 4),
+            "note": "not listed; measure(shape)['face_inventory'] in execute() lists all",
+        }
+        if kind == "Cylinder":
+            shown = sorted(diameters)[:_MAX_FOLDED_DIAMETERS]
+            row["faces_by_diameter"] = {str(d): diameters[d] for d in shown}
+            if len(diameters) > len(shown):
+                row["diameters_omitted"] = len(diameters) - len(shown)
+        folded.append(row)
+    return keep + folded_slivers + folded
+
+
 def _condense_inventory(faces: list) -> list:
     """Cut inventory noise for LLM consumers (#238): fold non-analytic sliver
     faces (thread fades etc.) into one summary entry and collapse identical
@@ -356,13 +413,21 @@ def measure(session, object_name: str = "", density: float = 0.0, material: str 
 
     rho = _resolve_density(density, material)
     shape = _resolve_shape(session, object_name)
-    return run_bounded_shape_op(
+    report = run_bounded_shape_op(
         session,
         "measure",
         {"": shape},
         {"rho": rho},
         in_process=lambda: _measure_report(shape, rho),
     )
+    if not report.startswith("{"):
+        return report  # the bounded runner reports failure as plain text
+    data = json.loads(report)
+    inventory = data["face_inventory"]
+    if len(inventory) <= _MAX_INVENTORY_ROWS:
+        return report
+    data["face_inventory"] = _cap_inventory(inventory)
+    return json.dumps(data, indent=2)
 
 
 def _betti(shape) -> dict:

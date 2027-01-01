@@ -288,3 +288,36 @@ def test_rotated_part_drops_product_projection_fields(tmp_path):
             if field in original:
                 expected = (placement * Vertex(*original[field])).center()
                 assert feature[field] == pytest.approx(tuple(expected), abs=1e-5)
+
+
+def test_every_feature_is_reachable_by_paging():
+    """Matches past the first page must not be lost (#473)."""
+    s = Session()
+    s.execute(
+        "from build123d import *\n"
+        "with BuildPart() as bp:\n"
+        "    Box(80,80,5)\n"
+        "    with GridLocations(10,10,5,5):\n"
+        "        Hole(2)\n"
+        "show(bp.part, 'grid')"
+    )
+    seen, offset, pages = [], 0, 0
+    while offset is not None:
+        page = json.loads(inspect_features(s, "grid", "holes", max_features=10, offset=offset))
+        seen += [f["id"] for f in page["features"]]
+        assert page["matched"] == 25
+        assert page["truncated"] is ("next_offset" in page)
+        offset, pages = page.get("next_offset"), pages + 1
+    assert pages == 3
+    assert len(seen) == len(set(seen)) == 25
+    faces = json.loads(inspect_features(s, "grid", feature_ids=seen[-1]))
+    assert faces["features"][0]["faces"]
+    assert "offset" in json.loads(inspect_features(s, "grid", "holes", offset=-1))["error"]
+
+
+def test_one_oversized_row_does_not_stall_paging():
+    from build123d_mcp.tools.inspect_features import _bounded_rows
+
+    rows = [{"x": "a" * 500}, {"x": "b"}, {"x": "c"}]
+    assert _bounded_rows(rows, 10, 100) == rows[:1]
+    assert _bounded_rows(rows[1:], 10, 100) == rows[1:]

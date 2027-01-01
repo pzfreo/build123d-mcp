@@ -204,7 +204,9 @@ def worker_main(
 # per-face walks, BREP analysis, part construction) can legitimately exceed
 # 10s on complex parts, and a timeout here kills the worker and destroys all
 # session state — so the budget errs generous (issue #214). _SHORT_TIMEOUT is
-# only for ops that read session bookkeeping without touching geometry kernels.
+# only for ops that read session bookkeeping without touching geometry kernels:
+# session_state and objects_types walk every shape, which takes many seconds on a
+# large import (#296), so they use _load_part_budget.
 # Shared by render_view, render_drawing, health_check, and pull_viewer_deltas.
 # render_view is the binding case: it runs two hard-bounded subprocess stages back
 # to back — tessellation (_TESS_BUDGET_S=75) then VTK (_VTK_BUDGET_S=60) — so this
@@ -1033,11 +1035,11 @@ class WorkerSession:
     def diff_snapshot(self, snapshot_a: str, snapshot_b: str = "", format: str = "text") -> str:
         raise NotImplementedError
 
-    @_op(_tool(f"{_T}.session_state:session_state"), _SHORT_TIMEOUT)
+    @_op(_tool(f"{_T}.session_state:session_state"), _load_part_budget)
     def session_state(self) -> str:
         raise NotImplementedError
 
-    @_op(_op_objects_types, _SHORT_TIMEOUT)
+    @_op(_op_objects_types, _load_part_budget)
     def objects_types(self) -> dict:
         raise NotImplementedError
 
@@ -1157,7 +1159,12 @@ class WorkerSession:
 
     @_op(_tool(f"{_T}.inspect_features:inspect_features"), _exec_budget)
     def inspect_features(
-        self, target: str = "", families: str = "", feature_ids: str = "", max_features: int = 50
+        self,
+        target: str = "",
+        families: str = "",
+        feature_ids: str = "",
+        max_features: int = 50,
+        offset: int = 0,
     ) -> str:
         raise NotImplementedError
 
