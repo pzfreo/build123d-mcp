@@ -12,9 +12,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python: ["3.12", "3.13", "3.14"]
-        # build123d is pre-1.0; test the supported minors. 0.13 runs on OCP 8;
-        # 0.12 shares 0.11's OCP 7.9 stack.
-        build123d: ["0.11.0", "0.13.0"]
+        # build123d is pre-1.0; test the supported minors. 0.12 runs on OCP 7.9,
+        # 0.13 on OCP 8, and 0.15 (nanocct) has its own job below.
+        build123d: ["0.12.0", "0.13.0"]
         include:
           # requires-python starts at 3.11; one leg checks that claim.
           - { os: ubuntu-latest, python: "3.11", build123d: "0.13.0" }
@@ -35,28 +35,28 @@ jobs:
         run: uv sync --group dev --upgrade-package "build123d==${{ matrix.build123d }}"
 
       # Lint/type/format are OS- and version-independent — run once, on the
-      # Linux + locked (0.11) build123d leg.
+      # Linux + locked (0.12) build123d leg.
       - name: Type check
-        if: runner.os == 'Linux' && matrix.build123d == '0.11.0' && matrix.python == '3.12'
+        if: runner.os == 'Linux' && matrix.build123d == '0.12.0' && matrix.python == '3.12'
         run: uv run mypy src/build123d_mcp/
 
       - name: Lint
-        if: runner.os == 'Linux' && matrix.build123d == '0.11.0' && matrix.python == '3.12'
+        if: runner.os == 'Linux' && matrix.build123d == '0.12.0' && matrix.python == '3.12'
         run: uv run ruff check .
 
       - name: Format check
-        if: runner.os == 'Linux' && matrix.build123d == '0.11.0' && matrix.python == '3.12'
+        if: runner.os == 'Linux' && matrix.build123d == '0.12.0' && matrix.python == '3.12'
         run: uv run ruff format --check .
 
       # Catch a first-call stdio deadlock before the long Windows CAD suite (#452).
       - name: Windows stdio worker smoke
-        if: runner.os == 'Windows' && matrix.build123d == '0.11.0' && matrix.python == '3.12'
+        if: runner.os == 'Windows' && matrix.build123d == '0.12.0' && matrix.python == '3.12'
         run: uv run pytest -q tests/test_windows_worker_stdio.py --timeout=180
 
       - name: Run tests
         run: uv run pytest tests/ -v --timeout=300
 
-  # build123d 0.15 (nanocct) is newer than the published cap allows, so it is
+  # No bd_warehouse release allows build123d 0.15 (nanocct) yet, so it is
   # installed outside the lock with the overrides in ci/build123d-next.txt.
   test-nanocct:
     strategy:

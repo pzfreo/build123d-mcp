@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.4.2
+
+### Added
+
+- Supports build123d 0.15, including its sheet-metal operations (`bend`, `flange`, `unfold`)
+  inside `execute()`. Normal installs stay on 0.13 until bd_warehouse publishes a release
+  that allows 0.15. To use 0.15 now, take bd_warehouse from source:
+  `uv tool run --python 3.12 --with "bd_warehouse @ git+https://github.com/gumyr/bd_warehouse@27da3e2a1c9377f7731a4931f0e45a2f0751b9ed" build123d-mcp`
+
+### Changed
+
+- The oldest supported build123d is now 0.12. bd_warehouse releases that allow 0.11 set no
+  upper limit, so they could be installed with 0.15, where they fail.
+- augura 0.1.9: `analyze_printability` measures the overhanging area of curved faces, so
+  larger horizontal holes and rounded bottom edges now get a warning.
+
 ## v0.4.1
 
 ### Added
