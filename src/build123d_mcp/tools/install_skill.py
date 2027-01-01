@@ -101,8 +101,8 @@ DRAWING_DEPRECATED = (
     "NOTE — the drawing skill and the tools it drives are DEPRECATED (#465). "
     "Engineering-drawing generation has moved to draftwright "
     "(https://github.com/pzfreo/draftwright), which owns it and publishes its own skill; "
-    "it is importable inside execute(), so a drawing is built from live session geometry "
-    "without exporting first. These tools are off by default from 0.4.0 and removed in "
+    "it is a separate package, not installed by default (start this server with "
+    "`--with draftwright` to import it inside execute()). These tools are off by default from 0.4.0 and removed in "
     "0.5.0.\n"
 )
 

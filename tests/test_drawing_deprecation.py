@@ -194,3 +194,34 @@ def test_no_drawing_tool_is_async():
     tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
     for name in _DRAWING_TOOLS:
         assert not tools[name].is_async, name
+
+
+def test_guidance_does_not_promise_draftwright_is_installed():
+    """It is a separate package, absent from a default install (#475)."""
+    from build123d_mcp.tools.install_skill import DRAWING_DEPRECATED
+
+    for text in (
+        server.mcp.instructions,
+        server._DRAWING_MOVED,
+        server.workflow_hints(),
+        DRAWING_DEPRECATED,
+    ):
+        assert "not installed by" in " ".join(text.split())
+        assert "--with draftwright" in text
+
+
+def test_version_reports_optional_draftwright_and_interpreter(monkeypatch):
+    import sys
+    from importlib.metadata import PackageNotFoundError
+
+    import build123d_mcp.tools.version as v
+
+    def absent(dist):
+        raise PackageNotFoundError(dist)
+
+    monkeypatch.setattr(v, "_dist_version", absent)
+    assert v.version_info()["draftwright"] == "not installed (optional)"
+    monkeypatch.setattr(v, "_dist_version", lambda dist: "1.2.3")
+    info = v.version_info()
+    assert info["draftwright"] == "1.2.3"
+    assert sys.executable in info["python"]

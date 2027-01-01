@@ -63,11 +63,11 @@ show(axle, "axle")
 ## Tools
 
 ### `version`
-Return installed versions of the server, key dependencies, and companion packages importable inside `execute()` (`bd_warehouse` for threads/fasteners/gears/bearings, `augura` for printability analysis).
+Return installed versions of the server, key dependencies, and companion packages importable inside `execute()` (`bd_warehouse` for threads/fasteners/gears/bearings, `augura` for printability analysis). Also reports whether the optional `draftwright` package is installed, and the Python interpreter in use.
 
 **No inputs.**
 
-**Returns:** one `name: version` line per package
+**Returns:** one `name: version` line per package, then a `python` line
 
 ---
 

@@ -4,6 +4,8 @@
 
 build123d-mcp executes AI-generated Python code via `exec()`. The primary threat is **prompt injection**: malicious content in a file or web page that the user asks an AI to analyse causes the AI to call `execute()` with a payload intended to read files, exfiltrate data, run shell commands, or open network connections.
 
+**The checks below are not a security boundary.** They stop accidental use of the filesystem, network and shell. Code written to escape them can do so, with the full permissions of the user running the server. If the input may be hostile, isolate the whole server (see [the recommendations](#recommendations-for-higher-security-deployments)).
+
 This is a local development tool. It is not designed for multi-tenant or production deployments.
 
 ---
@@ -23,7 +25,7 @@ Before `exec()` is called, the code is parsed and the AST is walked. The check r
 
 **Import allowlist:** `IMPORT_ALLOWLIST` in `src/build123d_mcp/security.py`: the CAD libraries plus a subset of the standard library (including `random`, `io`, `contextlib` and `inspect`). Operators can extend it with `--allow-imports`.
 
-This blocks common injection patterns before any code runs:
+This rejects the direct forms of these before any code runs:
 - Shell access: `import os`, `import subprocess`
 - Filesystem: `import pathlib`, `import shutil`, `from os.path import ...`
 - Network: `import socket`, `import urllib`, `import requests`, `import http`
@@ -58,29 +60,23 @@ These are not fixed by the current implementation. They are documented so users 
 
 ### Python sandbox escapes
 
-The most common subclass-traversal patterns are now blocked by the AST dunder check and the removal of `getattr`/`vars` from builtins:
+The AST check rejects dunder attributes written in the source, and `getattr`/`vars` are removed:
 
 ```python
-# Blocked — ast.Attribute detects __class__, __bases__, __subclasses__
-[c for c in ().__class__.__bases__[0].__subclasses__()
- if 'Popen' in c.__name__][0](['id'])
-
-# Blocked — getattr is removed from builtins
-getattr((), '__class__')
-
-# Blocked — vars is removed from builtins
-vars(())['__class__']
+().__class__.__bases__[0].__subclasses__()  # blocked
+getattr((), '__class__')                    # blocked
+vars(())['__class__']                       # blocked
 ```
 
-The remaining unblocked path is string-splitting that avoids the `__...__` pattern at parse time:
+Other routes to the same attributes are open. `operator` is allowlisted, and `attrgetter` takes the name as a string (#314):
 
 ```python
-# Not blocked — AST sees a string concatenation, not a dunder attribute
-attr = '__cla' + 'ss__'
-# ...but getattr is also blocked, so this cannot be called usefully
+# Not blocked
+from operator import attrgetter
+attrgetter('__class__')(())  # and from there to the real builtins
 ```
 
-In practice this residual path requires `getattr`, which is removed from builtins. A determined attacker who can reach a build123d function that internally calls `getattr` on user-controlled input would still have a path, but this is a substantially higher bar than direct traversal.
+An auto-admitted pure-Python package can also import a blocked module inside one of its functions, because only its top-level imports are checked.
 
 ### Allowlisted modules expose `os` and `open`
 
@@ -103,11 +99,7 @@ Once `from build123d import *` runs, build123d symbols are in the exec namespace
 
 ### Memory exhaustion
 
-No memory limit is enforced. User code can allocate unbounded memory:
-
-```python
-x = [0] * 10**10  # not blocked
-```
+No memory limit is set by default. `--memory-limit-mb` limits the worker on Linux only; it has no effect on macOS, on Windows or with `--in-process`. Use container limits for a firm cap.
 
 ### Session state after a timeout
 

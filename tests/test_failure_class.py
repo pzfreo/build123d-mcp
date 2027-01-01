@@ -87,3 +87,39 @@ def test_shapelist_attr_hint_mentions_part(session):
     code = "result = ShapeList([Box(10,10,10), Cylinder(3,12)])\nv = result.volume"
     result = execute_code(session, code)
     assert "Part" in result
+
+
+def test_allowed_but_absent_package_says_how_to_install_it(monkeypatch, session):
+    """An allowed package that is not installed, like draftwright, is not 'unknown' (#475)."""
+    import build123d_mcp.security as security
+
+    monkeypatch.setattr(security, "EXTRA_ALLOWED_IMPORTS", {"absent_pkg_xyz"})
+    result = execute_code(session, "import absent_pkg_xyz")
+    assert _get_failure_class(result) == "module_missing"
+    assert "'absent_pkg_xyz' is not installed" in result
+    assert "--with" in result
+
+
+@pytest.mark.parametrize("name", ["OCP", "nanocct", "build123d.nope"])
+def test_missing_binding_or_submodule_is_not_an_install_problem(name):
+    from build123d_mcp.tools.execute import _classify_from_error_string
+
+    msg = f"Error: ModuleNotFoundError: No module named '{name}'"
+    assert _classify_from_error_string(msg)["failure_class"] == "unknown"
+
+
+def test_incompatible_package_is_not_reported_as_a_sandbox_block(monkeypatch, tmp_path, session):
+    """Installed but broken is different from absent or blocked (#475)."""
+    (tmp_path / "broken_pkg_xyz.py").write_text("from build123d import NoSuchName\n")
+    monkeypatch.syspath_prepend(tmp_path)
+    result = execute_code(session, "import broken_pkg_xyz")
+    assert _get_failure_class(result) == "import_failed"
+    assert "Import blocked" not in result
+
+
+def test_blocked_occt_import_is_not_a_fillet_failure(session):
+    from build123d_mcp.occt import BINDING
+
+    result = execute_code(session, f"from {BINDING} import OSD")
+    assert _get_failure_class(result) == "import_blocked"
+    assert "Import blocked" in result
