@@ -116,7 +116,7 @@ Known limits: memory exhaustion is not bounded; Python introspection chains can 
 - After a timeout that killed the worker, the session is a replay of earlier `execute()` steps — read the recovery detail in the error before trusting state.
 - `restore_snapshot()` restores geometry and registered object bindings; other Python variables set after the snapshot remain in scope. Aliases to old geometry remain aliases; fetch the restored object by its registered variable or `get_object(name)`.
 - `show()` stores shapes by reference; mutating the shape object after calling `show()` will affect the stored object.
-- Clip plane in `render_view` slices at the mesh's own bounding-box midpoint, not world origin.
+- Clip plane in `render_view` slices at the midpoint of everything drawn, not world origin, and removes the half nearest the camera unless signed (`+x`, `-x`).
 
 ## Releasing
 

@@ -44,6 +44,7 @@ _INJECTED = frozenset(
         "find_bored_bosses",
         "find_countersinks",
         "find_hole_patterns",
+        "inspect_surfaces",
         "align_check",
     }
 )
@@ -327,9 +328,17 @@ class Session:
 
         session_ref.namespace["annotate"] = annotate
 
-        def show(shape: Any, name: str | None = None) -> None:
+        def show(shape: Any, name: str | None = None, color: Any = None) -> None:
             if name is None:
                 name = "shape"
+            if color is not None:
+                from build123d import Color
+
+                # Set on the shape itself: the registry holds that exact object.
+                try:
+                    shape.color = color if isinstance(color, Color) else Color(color)
+                except Exception as exc:
+                    print(f"Warning: color {color!r} ignored ({exc})")
             session_ref.register_object(name, shape)
             access = session_ref.object_access_text(name)
             session_ref.current_shape = shape
@@ -340,6 +349,17 @@ class Session:
                 print(f"Registered '{name}': volume={vol:.4g} mm³, faces={faces}; {access}")
             except Exception:
                 print(f"Registered '{name}'; {access}")
+            try:
+                from build123d_mcp.tools.validate import _INVERTED_HINT, _inverted_solid_indices
+
+                inv = _inverted_solid_indices(shape)
+                if inv:
+                    print(
+                        f"Warning: '{name}' has {len(inv)} inverted solid(s) with negative signed "
+                        f"volume; {_INVERTED_HINT}. Booleans on an inverted solid go wrong."
+                    )
+            except Exception:
+                pass
 
         self.namespace["show"] = show
 
@@ -716,6 +736,48 @@ class Session:
             return pats
 
         self.namespace["find_hole_patterns"] = find_hole_patterns
+
+        def inspect_surfaces(
+            shape: Any = None,
+            *,
+            kinds: str = "cylinder,cone,torus,plane",
+            min_radius: float = 0.0,
+            min_area: float = 0.0,
+            sense: str = "",
+            near: Any = None,
+            near_radius: float = 0.0,
+            stacks: bool = False,
+            limit: int = 50,
+            offset: int = 0,
+        ) -> dict:
+            """Filtered analytic surface & coaxial bore/boss stack inventory → dict
+            (surfaces sorted largest-radius first, each carrying sense='concave'|'convex'|'planar',
+            axial_span, and a select_faces-compatible descriptor; stacks=True adds coaxial_stacks).
+            shape defaults to current shape."""
+            from build123d_mcp.tools.inspect_surfaces import inspect_surfaces_data
+
+            if isinstance(shape, str):
+                raise TypeError(f"pass the shape itself: inspect_surfaces(get_object({shape!r}))")
+            s = _resolve(shape, "inspect_surfaces")
+            data = inspect_surfaces_data(
+                s,
+                kinds=kinds,
+                min_radius=min_radius,
+                min_area=min_area,
+                sense=sense,
+                near=near,
+                near_radius=near_radius,
+                stacks=stacks,
+                limit=limit,
+                offset=offset,
+            )
+            print(
+                f"inspect_surfaces: {data['returned']}/{data['matched']} surface(s)"
+                + (f", {len(data.get('coaxial_stacks', []))} coaxial stack(s)" if stacks else "")
+            )
+            return data
+
+        self.namespace["inspect_surfaces"] = inspect_surfaces
 
         def align_check(a: Any, b: Any, axis: str = "Z", mode: str = "flush") -> dict:
             """Alignment between two shapes along an axis → dict (delta, interpretation).

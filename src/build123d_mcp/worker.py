@@ -1168,6 +1168,22 @@ class WorkerSession:
     ) -> str:
         raise NotImplementedError
 
+    @_op(_tool(f"{_T}.inspect_surfaces:inspect_surfaces"), _GEOMETRY_TIMEOUT)
+    def inspect_surfaces(
+        self,
+        target: str = "",
+        kinds: str = "cylinder,cone,torus,plane",
+        min_radius: float = 0.0,
+        min_area: float = 0.0,
+        sense: str = "",
+        near: str = "",
+        near_radius: float = 0.0,
+        stacks: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> str:
+        raise NotImplementedError
+
     @_op(_tool(f"{_T}.diff_step:diff_step"), _exec_budget)
     def diff_step(self, old: str, new: str, render: bool = False) -> str | dict:
         raise NotImplementedError

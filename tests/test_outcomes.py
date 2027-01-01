@@ -642,6 +642,7 @@ def test_mcp_lists_all_tools():
         "find_countersinks",
         "find_hole_patterns",
         "inspect_features",
+        "inspect_surfaces",
         "diff_step",
         "edit_feature",
         "resolve",

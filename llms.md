@@ -128,11 +128,11 @@ Run at session start if you suspect a missing dependency (headless display, miss
 Render one or more shapes and return the image, or a file path for SVG and DXF.
 
 **Inputs:**
-- `direction` (string, default `"iso"`) — where the camera sits: `top` (+Z), `bottom` (−Z), `front` (−Y), `rear` or `back` (+Y), `side` or `right` (+X), `left` (−X), `iso` (+X+Y+Z, 35.26° above horizontal)
+- `direction` (string, default `"iso"`) — where the camera sits: `top` (+Z), `bottom` (−Z), `front` (−Y), `rear` or `back` (+Y), `side` or `right` (+X), `left` (−X), `iso` (+X+Y+Z, 35.26° above horizontal), or `sheet` (single-pass 2×2 3rd-angle contact sheet: `TOP (+Z)` | `ISO` / `FRONT (-Y)` | `RIGHT (+X)` in one 1200×900 PNG, tessellated once)
 - `objects` (string, default `""`) — comma-separated names from `show()` to render; empty = all registered objects, or `current_shape` if none registered. Optionally suffix a name with `:color` to override the auto-assigned colour, e.g. `"frame:blue,axle:red"`
 - `quality` (string, default `"standard"`) — `standard` or `high`; high uses finer tessellation to eliminate artefacts on curved surfaces
-- `clip_plane` (string, default `""`) — `x`, `y`, or `z`; clips each mesh at its bounding-box midpoint to expose internal geometry (bores, wall thickness)
-- `clip_at` (float, optional) — absolute world coordinate for the clip plane instead of the midpoint
+- `clip_plane` (string, default `""`) — `x`, `y` or `z` removes the half nearest the camera, so the cut faces you (in a `sheet`, each panel removes the half nearest its own camera); `+x`/`-x`/`+y`/`-y`/`+z`/`-z` keeps that side; `xy`/`xz`/`yz` removes only the quarter facing the camera. All objects are cut on one shared plane, at the middle of everything drawn
+- `clip_at` (float, optional) — absolute world coordinate for the clip plane instead of the midpoint; a quarter cut uses it for both axes
 - `azimuth` / `elevation` (float, default `0.0`) — degrees added to the preset. Positive elevation raises the camera; positive azimuth orbits it counterclockwise seen from above. For `top`/`bottom`, azimuth turns about Y, and positive elevation tilts the camera toward +Y (`top`) or −Y (`bottom`). `iso` with `elevation=-35.26` is level with the part, and `-70.5` looks from below
 - `format` (string, default `"png"`) — `png`, `svg`, `dxf`, or `both` (= png + svg). DXF returns the projected polylines as parseable 2D CAD geometry. **Auto-detects 2D inputs**: when the named object is a Sketch or Compound with no solids (a dimensioned drawing built via `build123d.drafting`), `format="png"` rasterises it via ezdxf+matplotlib so the LLM can review the drawing the same way it reviews 3D parts. `label_objects` works for 2D too — adds an MTEXT label at each named object's centroid.
 - `save_to` (string, default `""`) — optional path to also write the file(s) to disk
@@ -371,10 +371,25 @@ Ambiguity always fails in descriptor mode, even with `tol`.
 Copy returned ids verbatim, e.g. `holes:7@<digest>`: the suffix binds the id to
 STEP content. Re-inspect after any change; unbound/stale ids are refused.
 
+### `inspect_surfaces`
+Inspect analytic/freeform faces of a STEP path or registered object (default current shape), sorted largest radius first (major radius for a torus), then largest area. Complements `inspect_features` for partial-arc pocket walls, large stepped bores/counterbores, fillets, and non-standard features.
+
+- `kinds` (default `"cylinder,cone,torus,plane"`): comma-separated subset of `cylinder,cone,torus,sphere,plane,bspline` (or `"curved"` / `"all"`).
+- `min_radius` / `min_area`: drop small fastener holes and sliver blends so primary bores/bosses surface immediately.
+- `sense`: filter `"concave"` (internal bores, pockets, fillets), `"convex"` (external bosses, shafts, rounds), or `"planar"`.
+- `near` (`"x,y,z"`) + `near_radius` (mm): keep faces whose surface or centroid is within `near_radius` of a 3D point.
+- `stacks` (`bool`, default `False`): group coaxial cylinders and cones into ordered axial stacks (stepped bores / stepped shafts) with per-step diameters and `axial_span`.
+- `limit` (default 50) and `offset`: replies stay near 32 KB; a truncated list gives `next_offset`, and `coaxial_stacks_omitted` counts stacks left out.
+- Each returned surface includes a `descriptor` directly usable in `select_faces(part, faces=row["descriptor"])`. Also callable inside `execute()` as `inspect_surfaces(shape, ...)`.
+
 ### `diff_step`
 Compare `old` and `new`, each a STEP path or registered object name. Registered
 names take precedence over identical path strings. Returns adapted/orphaned/new
-features, complete measures, analytic planar motion and unclaimed changes.
+features, complete measures, analytic planar motion, unclaimed changes, top-level
+`unchanged` (`bool`), and `summary` (`delta_volume_mm3`, `delta_volume_pct`,
+`delta_bbox_min_mm`, `delta_bbox_max_mm`, `delta_dimensions_mm`, `delta_solids`,
+`delta_faces`, `delta_through_openings`, `changed_region_bbox_mm`: a box around the
+whole of every changed face, so it can be larger than the edit).
 `feature_boundary_changes` identifies adjoining host faces whose boundaries
 changed with a feature; their centroid changes are not labelled plane motion.
 Lists are bounded with omission counts. Analytic signatures do not prove trim

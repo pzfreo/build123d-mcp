@@ -30,6 +30,7 @@ def test_read_only_query_tools_are_marked_read_only():
         "find_bored_bosses",
         "find_countersinks",
         "inspect_features",
+        "inspect_surfaces",
         "diff_step",
         "session_state",
         "design_audit",
