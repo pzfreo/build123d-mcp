@@ -459,3 +459,91 @@ def test_parts_of_a_moved_nested_assembly_keep_their_names(tmp_path):
     export_file(session, str(path), "step", "rig")
     names = re.findall(r"PRODUCT\('([^']*)'", path.read_text())
     assert sorted(set(names)) == ["Body", "Bolt", "inner", "rig"]
+
+
+@pytest.mark.parametrize("turn", [0, 22.5, 45])
+def test_axial_span_is_exact_on_an_oblique_cut(turn):
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        f"cut = Rot(0, 0, {turn}) * Rot(40, 0, 0) * Pos(0, 0, 50) * Box(200, 200, 100)\n"
+        "show(Cylinder(10, 60) - cut, 'cyl')\n"
+        "show(Cone(10, 4, 60) - cut, 'cone')\n"
+        "show(Rot(180, 0, 0) * (Cone(10, 4, 60) - cut), 'flipped')\n"
+        "show(mirror(Cone(10, 4, 60) - cut, Plane.XY), 'mirrored')\n"
+    )
+    assert not out.startswith("Error"), out
+    for name in session.objects:
+        kind = "cylinder" if name == "cyl" else "cone"
+        (row,) = json.loads(inspect_surfaces(session, name, kinds=kind))["surfaces"]
+        want = [row["bbox"]["min"][2], row["bbox"]["max"][2]]
+        assert row["axial_span"] == pytest.approx(want, abs=2e-3)
+        if kind == "cone":
+            narrow = 20 - 12 * row["length"] / 60
+            assert row["diameter_range"] == pytest.approx([narrow, 20], abs=2e-3)
+
+
+def _false_edges(shape, clip):
+    """Drawn edge length away from both the cut and the part's own edges."""
+    import vtk
+
+    from build123d_mcp.tools import render as r
+
+    meshes, _ = r._tessellate_shapes_bounded([("p", shape, None)], r._QUALITY["standard"], 60)
+    views = [r._view_direction_vector(d, 0, 0) for d in ("top", "front", "side")]
+    stray = 0
+    for view in views:
+        ((poly, _rgb),) = r._build_vtk_meshes([("p", *meshes["p"], None)], clip, None, view)
+        edges = r._edge_actor(poly).GetMapper()
+        edges.Update()
+        lines = edges.GetInput()
+        box = shape.bounding_box()
+        for i in range(lines.GetNumberOfCells()):
+            b = lines.GetCell(i).GetBounds()
+            centre = [(b[k] + b[k + 1]) / 2 for k in (0, 2, 4)]
+            at = tuple(box.center())
+            on_cut = any(abs(centre["xyz".index(a)] - at["xyz".index(a)]) < 1e-3 for a in clip)
+            on_end = min(abs(centre[2] - box.min.Z), abs(centre[2] - box.max.Z)) < 1e-3
+            stray += not (on_cut or on_end)
+    assert isinstance(lines, vtk.vtkPolyData)
+    return stray
+
+
+@pytest.mark.parametrize("clip", ["y", "xy"])
+@pytest.mark.parametrize("radius,x", [(7.5, 0), (5, 3), (3, 0), (7.5, -15)])
+def test_cut_round_parts_have_no_false_edges(radius, x, clip):
+    from build123d import Cylinder, Pos
+
+    assert _false_edges(Pos(x, 0, 4) * Cylinder(radius, 30), clip) == 0
+
+
+def test_svg_uses_shown_colors_and_keeps_palette_order_when_clipped():
+    from build123d_mcp.tools.render import _PALETTE, _color_to_rgb
+
+    def strokes(svg):
+        return set(re.findall(rb"rgb\((\d+),(\d+),(\d+)\)", svg))
+
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "show(Box(4, 4, 4), 'a', color='red')\n"
+        "show(Pos(-20, 0, 0) * Box(4, 4, 4), 'gone')\n"
+        "show(Pos(20, 0, 0) * Box(4, 4, 4), 'b')\n"
+    )
+    seen = strokes(render_view(session, clip_plane="+x", format="svg")["svg"])
+    want = [int(c * 255 + 0.5) for c in _color_to_rgb(_PALETTE[2])]
+    assert (b"255", b"0", b"0") in seen and len(seen) == 2
+    assert any(all(abs(int(s) - w) <= 1 for s, w in zip(row, want)) for row in seen)
+
+
+def test_vector_clip_keeps_loose_faces_and_edges():
+    from build123d import Box, Compound, Line, Pos, Rectangle
+
+    from build123d_mcp.tools.render import _clip_shapes
+
+    mixed = Compound([Box(10, 10, 10), Pos(0, 0, 20) * Rectangle(10, 10).face()])
+    wire = Compound([Line((-5, 0, 0), (5, 0, 30)).edge()])
+    a, b = (s for _, s, _ in _clip_shapes([("a", mixed, None), ("b", wire, None)], "x", None))
+    assert a.volume == pytest.approx(500)
+    assert a.area == pytest.approx(2 * 100 + 4 * 50 + 50)
+    assert sum(e.length for e in b.edges()) == pytest.approx(wire.edges()[0].length / 2)

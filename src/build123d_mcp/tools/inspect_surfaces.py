@@ -132,26 +132,12 @@ def _perp_origin(
     )
 
 
-def _sample_boundary_points(face: Any) -> list[tuple[float, float, float]]:
-    pts: list[tuple[float, float, float]] = []
-    for v in face.vertices():
-        pts.append((float(v.X), float(v.Y), float(v.Z)))
-    for edge in face.edges():
-        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
-            try:
-                p = edge.position_at(t)
-                pts.append((float(p.X), float(p.Y), float(p.Z)))
-            except Exception:
-                continue
-    if not pts:
-        bb = face.bounding_box()
-        pts.extend(
-            [
-                (float(bb.min.X), float(bb.min.Y), float(bb.min.Z)),
-                (float(bb.max.X), float(bb.max.Y), float(bb.max.Z)),
-            ]
-        )
-    return pts
+def _axial_span(face: Any, axis: tuple[float, float, float]) -> tuple[float, float]:
+    """Exact extent of the face along axis, measured from the world origin."""
+    from build123d import Plane
+
+    box = Plane(origin=(0, 0, 0), z_dir=axis).to_local_coords(face).bounding_box()
+    return float(box.min.Z), float(box.max.Z)
 
 
 def _curved_sense(
@@ -396,9 +382,7 @@ def inspect_surfaces_data(
             raw_origin = _vec3(desc["origin"])
             foot = _perp_origin(raw_origin, axis)
             face_sense = _curved_sense(face, "cylinder", foot, axis)
-            pts = _sample_boundary_points(face)
-            projs = [_dot(p, axis) for p in pts]
-            s_min, s_max = min(projs), max(projs)
+            s_min, s_max = _axial_span(face, axis)
             row.update(
                 {
                     "sense": face_sense,
@@ -415,22 +399,14 @@ def inspect_surfaces_data(
             raw_origin = _vec3(desc["origin"])
             foot = _perp_origin(raw_origin, axis)
             face_sense = _curved_sense(face, "cone", raw_origin, axis)
-            pts = _sample_boundary_points(face)
-            projs = [_dot(p, axis) for p in pts]
-            radii = []
-            for p in pts:
-                rel = _sub(p, foot)
-                along = _dot(rel, axis)
-                rad_vec = (
-                    rel[0] - along * axis[0],
-                    rel[1] - along * axis[1],
-                    rel[2] - along * axis[2],
-                )
-                radii.append(_norm(rad_vec))
-            r_min = min(radii) if radii else float(desc["radius"])
-            r_max = max(radii) if radii else float(desc["radius"])
+            s_min, s_max = _axial_span(face, axis)
+            # Radius is linear along the axis, from the reference radius at the origin.
+            slope = math.tan(float(desc["semi_angle"]))
+            if _dot(_vec3(desc["direction"]), axis) < 0:
+                slope = -slope
+            ref, at = float(desc["radius"]), _dot(raw_origin, axis)
+            r_min, r_max = sorted(abs(ref + (s - at) * slope) for s in (s_min, s_max))
             sort_radius = r_max
-            s_min, s_max = min(projs), max(projs)
             row.update(
                 {
                     "sense": face_sense,

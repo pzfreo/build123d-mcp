@@ -756,6 +756,8 @@ class Session:
             shape defaults to current shape."""
             from build123d_mcp.tools.inspect_surfaces import inspect_surfaces_data
 
+            if isinstance(shape, str):
+                raise TypeError(f"pass the shape itself: inspect_surfaces(get_object({shape!r}))")
             s = _resolve(shape, "inspect_surfaces")
             data = inspect_surfaces_data(
                 s,

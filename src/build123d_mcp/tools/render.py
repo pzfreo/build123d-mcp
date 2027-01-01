@@ -75,22 +75,12 @@ _QUALITY = {
 _VALID_CLIP_PLANES = ("x", "y", "z", "+x", "-x", "+y", "-y", "+z", "-z", "xy", "xz", "yz")
 
 
-def _shape_color_rgb(shape) -> tuple[float, float, float] | None:
-    """Extract (r, g, b) floats in [0, 1] from a build123d shape.color if present."""
-    col = getattr(shape, "color", None)
-    if col is None:
-        return None
-    try:
-        rgba = tuple(col)
-        if len(rgba) >= 3:
-            return (float(rgba[0]), float(rgba[1]), float(rgba[2]))
-    except Exception:
-        pass
-    try:
-        q = col.wrapped.GetRGB()
-        return (float(q.Red()), float(q.Green()), float(q.Blue()))
-    except Exception:
-        return None
+def _shape_color_hex(shape) -> str | None:
+    """The shape's own color as '#rrggbb', if it has one."""
+    from matplotlib.colors import to_hex
+
+    color = getattr(shape, "color", None)
+    return None if color is None else to_hex(tuple(color)[:3])
 
 
 def _view_direction_vector(
@@ -441,6 +431,9 @@ def _build_vtk_meshes(
             appender.Update()
             poly = appender.GetOutput()
 
+        if clip_mode != "none":
+            poly = _weld(poly)
+
         # Compute vertex normals so Phong shading works on both B-rep tessellations
         # and imported mesh shells (STL), where face orientations may be inconsistent.
         normals_filter = vtk.vtkPolyDataNormals()
@@ -451,22 +444,32 @@ def _build_vtk_meshes(
         normals_filter.Update()
         poly = normals_filter.GetOutput()
 
-        if isinstance(obj_color, tuple) and len(obj_color) == 3:
-            rgb = obj_color
-        else:
-            rgb = _color_to_rgb(obj_color if obj_color else _PALETTE[i % len(_PALETTE)])
+        rgb = _color_to_rgb(obj_color if obj_color else _PALETTE[i % len(_PALETTE)])
         built.append((poly, rgb))
     return built
+
+
+def _weld(poly):
+    """Join coincident points: the per-face meshes meet only up to rounding, and a cut
+    along existing vertices leaves slivers. Both would otherwise show as false edges."""
+    import vtk
+
+    clean = vtk.vtkCleanPolyData()
+    clean.SetInputData(poly)
+    clean.ToleranceIsAbsoluteOn()
+    clean.SetAbsoluteTolerance(poly.GetLength() * 1e-6)
+    clean.ConvertPolysToLinesOff()
+    clean.ConvertLinesToPointsOff()
+    clean.Update()
+    return clean.GetOutput()
 
 
 def _edge_actor(poly):
     """Dark lines along sharp edges and cut outlines."""
     import vtk
 
-    clean = vtk.vtkCleanPolyData()  # weld per-face meshes so tangent joins stay unmarked
-    clean.SetInputData(poly)
     edges = vtk.vtkFeatureEdges()
-    edges.SetInputConnection(clean.GetOutputPort())
+    edges.SetInputData(_weld(poly))
     edges.SetFeatureAngle(25.0)
     edges.NonManifoldEdgesOff()
     edges.ManifoldEdgesOff()
@@ -773,7 +776,7 @@ def _do_render_png(
     # on a complex part can't blow the op-timeout and SIGKILL the session.
     meshes, failed = _tessellate_shapes_bounded(shapes, tess, tess_budget_s)
     shape_data = [
-        (name, meshes[name][0], meshes[name][1], obj_color or _shape_color_rgb(shape))
+        (name, meshes[name][0], meshes[name][1], obj_color)
         for name, shape, obj_color in shapes
         if name in meshes
     ]
@@ -962,6 +965,21 @@ def _check_clip_leaves_something(shapes, clip_plane, clip_at, view_vecs) -> None
             )
 
 
+def _loose_bodies(shape):
+    """(body, kind) for each solid, each face outside a solid and each edge outside a face."""
+    from build123d import Compound
+
+    solids, faces, edges = shape.solids(), shape.faces(), shape.edges()
+    bodies = [(solid, "solids") for solid in solids]
+    if solids:
+        owned = set(solids.faces())
+        faces = [face for face in faces if face not in owned]
+    if faces:
+        bodies.append((Compound(faces), "faces"))
+    owned_edges = set(shape.faces().edges())
+    return bodies + [(edge, "edges") for edge in edges if edge not in owned_edges]
+
+
 def _clip_shapes(shapes, clip_plane, clip_at, view_vec=(1.0, 1.0, 1.0)):
     """Cut the half or quarter that clip_plane removes off every shape, matching the PNG:
     one shared plane, at the middle of everything drawn unless clip_at is given."""
@@ -987,13 +1005,12 @@ def _clip_shapes(shapes, clip_plane, clip_at, view_vec=(1.0, 1.0, 1.0)):
 
     clipped = []
     for name, shape, color in shapes:
-        solid = bool(shape.solids())
         pieces = []
-        for body in shape.solids() if solid else [shape]:
+        for body, kind in _loose_bodies(shape):
             cut = body.cut(removed)
             for part in cut if isinstance(cut, (list, tuple)) else [cut]:
                 if part is not None:
-                    pieces.extend(part.solids() if solid else part.faces())
+                    pieces.extend(getattr(part, kind)())
         if pieces:
             clipped.append((name, Compound(pieces), color))
     return clipped
@@ -1366,7 +1383,11 @@ def render_view(
     if direction == "sheet" and format != "png":
         raise ValueError("direction='sheet' is only supported for format='png'")
 
-    shapes = _resolve_shapes(session, objects)
+    # Settle colors once, so every format agrees even when a clip removes an object.
+    shapes = [
+        (name, shape, color or _shape_color_hex(shape) or _PALETTE[i % len(_PALETTE)])
+        for i, (name, shape, color) in enumerate(_resolve_shapes(session, objects))
+    ]
     tess = _QUALITY[quality]
     result: dict = {}
 

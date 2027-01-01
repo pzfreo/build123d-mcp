@@ -11,7 +11,7 @@
   position and concave or convex, and can group coaxial bores and bosses. It is also
   callable inside `execute()`. This makes 42 default tools, 20 with `--tools core`.
 - `diff_step` returns `unchanged` and a `summary` of volume, size and topology changes.
-- `show(shape, name, color="steelblue")` sets the color used in renders and STEP files.
+- `show(shape, name, color="steelblue")` sets the color used in 3D renders and STEP files.
 - `show()` warns about an inside-out solid, and `validate()` fails it.
 
 ### Changed
