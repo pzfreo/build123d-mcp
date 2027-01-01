@@ -1076,6 +1076,7 @@ def render_view(
         "right": ("side", 0.0, 0.0),
         "left": ("side", 180.0, 0.0),
         "rear": ("front", 180.0, 0.0),
+        "back": ("front", 180.0, 0.0),
         "bottom": ("top", 0.0, 180.0),
     }
     if direction in aliases:
@@ -1084,7 +1085,7 @@ def render_view(
         elevation += alias_elevation
     elif direction not in ("top", "front", "side", "iso"):
         raise ValueError(
-            f"Unknown direction '{direction}'. Use: top, bottom, front, rear, side, left, right, iso"
+            f"Unknown direction '{direction}'. Use: top, bottom, front, rear (or back), side, left, right, iso"
         )
 
     quality = quality.lower()

@@ -767,7 +767,9 @@ def test_mcp_render_returns_image_and_file_path():
         path_item = result.content[1]
         return img.type, img.data, img.mime_type, path_item.type, path_item.text
 
-    img_type, img_data, mime, path_type, path_text = asyncio.run(_mcp_session(run))
+    img_type, img_data, mime, path_type, path_text = asyncio.run(
+        _mcp_session(run, extra_args=("--send-markers",))
+    )
     # ImageContent with base64 PNG
     assert img_type == "image"
     assert mime == "image/png"
