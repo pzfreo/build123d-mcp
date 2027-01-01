@@ -1,6 +1,6 @@
 ---
 name: b123d-modeling
-description: Build 3D CAD parts and assemblies with build123d via the build123d-mcp MCP server, including spec extraction from technical drawings, incremental build/measure/render verification, dominant-form correction, and export.
+description: Use for any request to design or model a CAD part, assembly, 3D-printable object, or STEP/STL file, before writing a standalone script. Builds 3D geometry with build123d via the build123d-mcp MCP server, including spec extraction from technical drawings, incremental build/measure/render verification, dominant-form correction, and export.
 ---
 
 # Build 3D Geometry with build123d
@@ -8,6 +8,9 @@ description: Build 3D CAD parts and assemblies with build123d via the build123d-
 Use this skill when asked to model, build, or modify a 3D part or assembly with
 build123d — from a text description, a technical drawing (image or PDF),
 dimensions in a spec, or an existing STEP/STL file.
+
+If no build123d tools are listed, look for them with your client's tool search
+(`build123d`) before falling back to a shell script: some clients load them late.
 
 **Use the build123d-mcp MCP server as the execution and verification authority.**
 Build incrementally with `execute()` by default and checkpoint the first valid
@@ -28,7 +31,8 @@ canonical source file is available.
 ## Step 0 — Start the session
 
 1. `reset()`, then `execute("from build123d import *")`.
-2. Read the `build123d://quickref` resource before writing build code — it has
+2. Read the `build123d://quickref` resource (server `build123d-mcp`, with a hyphen, even
+   if tool names show an underscore) before writing build code — it has
    accurate API syntax for the current build123d version.
 3. If the part uses fasteners, bearings, or threads, read
    `build123d://bd_warehouse` and probe catalogue sizes before scripting.

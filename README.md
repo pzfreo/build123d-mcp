@@ -90,6 +90,51 @@ The pieces are:
 The server normally runs over stdio. Your AI app starts it as a local subprocess
 when it needs the CAD tools.
 
+### Plugin: Claude Code and Codex
+
+The plugin adds the server and its CAD skills together, with default settings.
+
+- If you already added `build123d-mcp` by hand with no extra options, remove that
+  entry first so the server does not run twice.
+- If you need options such as `--library`, keep your own entry and use
+  `install_skill` for the skills instead of the plugin.
+- Skills installed earlier with `install_skill` appear alongside the plugin's.
+  Delete the old copies.
+
+Claude Code:
+
+```bash
+claude plugin marketplace add pzfreo/build123d-mcp
+claude plugin install build123d-mcp@build123d-mcp
+```
+
+Codex:
+
+```bash
+codex plugin marketplace add pzfreo/build123d-mcp
+codex plugin add build123d-mcp@build123d-mcp
+```
+
+Both need `uv` on your `PATH`. Or add only the server, as below.
+
+The server updates itself. To update the skills, then restart your app:
+
+```bash
+# Claude Code (both lines are needed)
+claude plugin marketplace update build123d-mcp
+claude plugin update build123d-mcp@build123d-mcp
+
+# Codex
+codex plugin marketplace upgrade
+```
+
+To remove it:
+
+```bash
+claude plugin uninstall build123d-mcp@build123d-mcp
+codex plugin remove build123d-mcp@build123d-mcp
+```
+
 ### Claude Code
 
 To add it for all your projects:
