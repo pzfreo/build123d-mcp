@@ -79,7 +79,9 @@ def _shape_color_hex(shape) -> str | None:
     """The shape's own color as '#rrggbb', if it has one."""
     from matplotlib.colors import to_hex
 
-    color = getattr(shape, "color", None)
+    from build123d_mcp.tools.export import shape_color
+
+    color = shape_color(shape)
     return None if color is None else to_hex(tuple(color)[:3])
 
 

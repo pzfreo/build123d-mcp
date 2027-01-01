@@ -547,3 +547,85 @@ def test_vector_clip_keeps_loose_faces_and_edges():
     assert a.volume == pytest.approx(500)
     assert a.area == pytest.approx(2 * 100 + 4 * 50 + 50)
     assert sum(e.length for e in b.edges()) == pytest.approx(wire.edges()[0].length / 2)
+
+
+@pytest.mark.parametrize("other", ["bp", "sk", "ShapeList([Box(1, 1, 1)])", "Plane.XY"])
+def test_registered_builders_and_lists_do_not_break_export(tmp_path, other):
+    from build123d import import_step
+
+    session = Session()
+    out = session.execute(
+        "from build123d import *\n"
+        "with BuildPart() as bp:\n    Box(10, 10, 10)\n"
+        "with BuildSketch() as sk:\n    Rectangle(5, 5)\n"
+        "show(Compound(children=[Box(1, 1, 1), Pos(5, 0, 0) * Box(1, 1, 1)]), 'asm')\n"
+        "show(bp, 'builder')\n"
+    )
+    assert not out.startswith("Error"), out
+    from build123d import Box, Plane, ShapeList  # noqa: F401
+
+    session.objects["other"] = eval(other, {**session.namespace, **locals()})  # noqa: S307
+    for name, volume in (("asm", 2), ("builder", 1000)):
+        path = tmp_path / f"{name}.step"
+        export_file(session, str(path), "step", name)
+        assert sum(s.volume for s in import_step(str(path)).solids()) == pytest.approx(volume)
+
+
+def test_repeated_parts_keep_their_own_labels_and_colors(tmp_path):
+    from build123d import import_step
+
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "bolt = Cylinder(2, 9)\n"
+        "parts = [Pos(20 * i, 0, 0) * bolt for i in range(4)]\n"
+        "for part, name, color in zip(parts, ('b1', 'b2', 'b3', 'b3'), ('red', 'blue', 'red', 'red')):\n"
+        "    part.label, part.color = name, color\n"
+        "show(Compound(children=parts), 'asm')\n"
+    )
+    path = tmp_path / "asm.step"
+    export_file(session, str(path), "step", "asm")
+    back = import_step(str(path)).children
+    assert [c.label for c in back] == ["b1", "b2", "b3", "b3"]
+    assert [round(tuple(c.color)[0]) for c in back] == [1, 0, 1, 1]
+    assert path.read_text().count("MANIFOLD_SOLID_BREP") == 3  # equal parts stay shared
+
+
+def test_export_and_render_leave_inherited_colors_alone(tmp_path):
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "part = Box(1, 1, 1)\n"
+        "asm = Compound(children=[part, Pos(5, 0, 0) * Box(1, 1, 1)])\n"
+        "asm.color = Color('green')\n"
+        "show(part, 'part')\nshow(asm, 'asm')\n"
+    )
+    for name in ("asm", "*"):
+        export_file(session, str(tmp_path / "a.step"), "step", name)
+    render_view(session, format="svg")
+    assert [c._color for c in session.objects["asm"].children] == [None, None]
+
+
+def test_named_assembly_copy_does_not_grow_quadratically():
+    import time
+
+    from build123d_mcp.tools.export import _resolve_shape
+
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "show(Compound(children=[Pos(3 * i, 0, 0) * Box(1, 1, 1) for i in range(160)]), 'asm')\n"
+    )
+    start = time.perf_counter()
+    assert len(_resolve_shape(session, "asm").children) == 160
+    assert time.perf_counter() - start < 2
+
+
+def test_a_moved_seam_is_not_a_change():
+    session = Session()
+    session.execute(
+        "from build123d import *\n"
+        "show(Box(20, 20, 5) - Cylinder(5, 5), 'a')\n"
+        "show(Box(20, 20, 5) - Rot(0, 0, 90) * Cylinder(5, 5), 'b')\n"
+    )
+    assert json.loads(diff_step(session, "a", "b"))["unchanged"] is True

@@ -18,8 +18,11 @@
 
 - `clip_plane` `x`, `y` and `z` now remove the half nearest the camera, so the cut is
   visible. Several objects are cut on one shared plane instead of each at its own middle.
-- STEP assemblies name their parts after the `show()` names. Exporting `*` leaves out an
-  assembly whose parts are all registered separately, so they are not written twice.
+- STEP assemblies name their unlabelled parts after the `show()` names. Exporting `*` leaves
+  out an assembly whose parts are all registered separately in the same place, so they are
+  not written twice.
+- An exported assembly has the positions that `measure()` and renders show. Moving a child
+  after building the assembly does not move it in the file; build the assembly again.
 - `validate()` runs the exact mesh check in a separate process when a part is too dense to
   check inline, so touching parts are no longer failed by the quick check.
 

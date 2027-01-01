@@ -48,12 +48,15 @@ def _feature_hosts(analysis, report, side):
     return hosts
 
 
-def _edge_signature(shape, shift=(0, 0, 0)):
+def _edge_signature(shape, shift=(0, 0, 0), seams=True):
     def point(value):
         return tuple(round(float(v) + d, 5) or 0.0 for v, d in zip(value, shift))
 
     rows = []
+    skipped = set() if seams else _seams(shape)
     for edge in shape.edges():
+        if edge in skipped:
+            continue
         kind = str(edge.geom_type).rsplit(".", 1)[-1]
         if kind == "CIRCLE" and edge.is_closed:
             geometry = (point(edge.arc_center), round(edge.radius, 5))
@@ -312,16 +315,21 @@ def _changed_region_bbox(unmatched_old, unmatched_new, before_geometry, after_ge
     for rows, geom in ((unmatched_old, before_geometry), (unmatched_new, after_geometry)):
         if geom is None:
             continue
+        candidates = None
         for row in rows:
             faces = [geom.mapped_faces[row["id"]]] if row["id"] in geom.mapped_faces else []
             if not faces:
                 # Free-form kinds are named differently on each side, so match on size
                 # and position; several equal matches are all included.
+                if candidates is None:
+                    candidates = [
+                        (f, f.area, tuple(f.center(CenterOf.MASS))) for f in geom.shape.faces()
+                    ]
                 faces = [
                     f
-                    for f in geom.shape.faces()
-                    if abs(f.area - row["area"]) <= 1e-4
-                    and math.dist(tuple(f.center(CenterOf.MASS)), row["centroid"]) <= 1e-4
+                    for f, area, centre in candidates
+                    if abs(area - row["area"]) <= 1e-4
+                    and math.dist(centre, row["centroid"]) <= 1e-4
                 ]
             if not faces:
                 return None
@@ -343,7 +351,19 @@ def _same_geometry(before, after) -> bool:
     scale = max(1.0, *(abs(v) for v in a.values()))
     if any(abs(a[k] - b[k]) > 1e-6 * scale for k in a):
         return False
-    return _edge_signature(before.shape) == _edge_signature(after.shape)
+    return _edge_signature(before.shape, seams=False) == _edge_signature(after.shape, seams=False)
+
+
+def _seams(shape) -> set:
+    """Edges where a closed surface meets itself: bookkeeping, not geometry."""
+    from build123d_mcp.occt.BRep import BRep_Tool
+
+    return {
+        edge
+        for face in shape.faces()
+        for edge in face.edges()
+        if BRep_Tool.IsClosed_s(edge.wrapped, face.wrapped)
+    }
 
 
 def _build_diff_summary(before, after, feature_changes_count: int, fdiff: dict) -> dict:

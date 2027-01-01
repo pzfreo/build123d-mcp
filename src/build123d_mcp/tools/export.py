@@ -41,77 +41,129 @@ def _labelled_copy(shape, label: str):
     return c
 
 
-def _placed_children(shape):
-    """(child, copy of it as the assembly really holds it) pairs, or None.
+def shape_color(shape, inherit: bool = True):
+    """The shape's color without reading ``shape.color``, which stores an inherited
+    color on the shape and so makes it ignore a later change to its assembly."""
+    while shape is not None:
+        color = getattr(shape, "_color", None)
+        if color is not None or not inherit:
+            return color
+        shape = getattr(shape, "parent", None)
+    return None
+
+
+def _view(wrapped):
+    """Any OCCT shape as a build123d object that can list and compare its contents."""
+    from build123d import Compound
+
+    return Compound(wrapped)
+
+
+def _placed_children(source, wrapped):
+    """(child, placed sub-shape, sub-shape within the assembly) triples, or None.
 
     Moving a Compound moves only its own ``wrapped``: ``children`` keep their old
     positions and can become separate copies. The sub-shapes inside ``wrapped`` are
-    the truth, so each copy takes its geometry from there. None when the two cannot
-    be lined up.
+    the truth. None when the two cannot be lined up.
     """
     from build123d_mcp.occt.TopoDS import TopoDS_Iterator
 
-    children = tuple(getattr(shape, "children", None) or ())
-    placed = []
-    iterator = TopoDS_Iterator(shape.wrapped)
-    while iterator.More():
-        placed.append(iterator.Value())
-        iterator.Next()
-    if not children or len(placed) != len(children):
+    children = tuple(getattr(source, "children", None) or ())
+    subs: list[list] = []
+    for move in (True, False):
+        iterator = TopoDS_Iterator(wrapped, True, move)
+        subs.append([])
+        while iterator.More():
+            subs[-1].append(iterator.Value())
+            iterator.Next()
+    if not children or len(subs[0]) != len(children):
         return None
-    pairs = []
-    for child, sub in zip(children, placed):
-        faces = len(child.faces())
-        c = copy.copy(child)
-        c.parent = None
-        c.wrapped = sub
-        if len(c.faces()) != faces:
-            return None
-        pairs.append((child, c))
-    return pairs
+    if any(len(c.faces()) != len(_view(s).faces()) for c, s in zip(children, subs[0])):
+        return None
+    return list(zip(children, *subs))
 
 
-def _registered_match(session, part):
-    """(name, shape) of the show() registration this part is an instance of, or None.
+class _PartNamer:
+    """Copies assemblies with unlabelled parts carrying their show() names and colors,
+    so the STEP product tree names them. Geometry and the session stay unchanged."""
 
-    One in the same place wins; otherwise any that shares the geometry, newest first."""
-    solids = part.solids()
-    instance = None
-    for name, registered in reversed(session.objects.items()):
-        others = registered.solids()
-        pairs = [(part.wrapped, registered.wrapped)]
-        if len(solids) == len(others) == 1:
-            pairs.append((solids[0].wrapped, others[0].wrapped))
-        if any(a.IsSame(b) for a, b in pairs):
-            return name, registered
-        if instance is None and any(a.IsPartner(b) for a, b in pairs):
-            instance = name, registered
-    return instance
+    def __init__(self, session):
+        from build123d import Shape
+
+        self._same: dict = {}  # registered geometry, in place -> (name, shape)
+        self._shared: dict = {}  # registered geometry, anywhere -> (name, shape)
+        self._used: dict = {}  # exported geometry -> {(name, color): geometry}
+        for name, shape in session.objects.items():
+            if isinstance(shape, Shape):
+                for key in self._keys(shape.wrapped):
+                    self._same[key] = self._shared[self._unplaced(key)] = (name, shape)
+
+    @staticmethod
+    def _keys(wrapped) -> list:
+        shape = _view(wrapped)
+        solids = shape.solids()
+        return [shape, *(solids if len(solids) == 1 else [])]
+
+    @staticmethod
+    def _unplaced(key):
+        from build123d_mcp.occt.TopLoc import TopLoc_Location
+
+        return _view(key.wrapped.Located(TopLoc_Location()))
+
+    def _registration(self, placed, local):
+        """The show() registration a part is an instance of: one in the same place wins,
+        otherwise the newest that shares its geometry."""
+        keys = [*self._keys(placed), *self._keys(local)]
+        for key in keys:
+            if key in self._same:
+                return self._same[key]
+        for key in keys:
+            if self._unplaced(key) in self._shared:
+                return self._shared[self._unplaced(key)]
+        return None
+
+    def _leaf(self, source, wrapped, label, color):
+        from build123d import Shape
+
+        from build123d_mcp.occt.BRepBuilderAPI import BRepBuilderAPI_Copy
+
+        # STEP stores one name and color per shared geometry, so a part that differs
+        # from an earlier one needs geometry of its own.
+        given = (label, color and tuple(color))
+        key = self._unplaced(_view(wrapped))
+        variants = self._used.setdefault(key, {})
+        if given not in variants:
+            variants[given] = BRepBuilderAPI_Copy(key.wrapped).Shape() if variants else key.wrapped
+        wrapped = variants[given].Located(wrapped.Location())
+        leaf = type(source).__new__(type(source))
+        Shape.__init__(leaf, wrapped, label=label, color=color)
+        return leaf
+
+    def copy(self, source, label: str, wrapped=None, color=None):
+        parts = _placed_children(source, source.wrapped if wrapped is None else wrapped)
+        if parts is None:
+            if wrapped is None:
+                return _labelled_copy(source, label)
+            return self._leaf(source, wrapped, label, color)
+        named = []
+        for child, placed, local in parts:
+            match = self._registration(placed, local)
+            own = getattr(child, "label", "") or ""
+            if match and (not own or own.upper() == "COMPOUND"):
+                own = match[0]
+            child_color = shape_color(child, inherit=False)
+            if child_color is None and match:
+                child_color = shape_color(match[1], inherit=False)
+            named.append(self.copy(child, own, placed, child_color))
+        return _assembly(label, named, color or shape_color(source))
 
 
-def _name_children(session, shape, label: str):
-    """A copy of an assembly whose unlabelled parts carry their show() names and
-    colors, so the STEP product tree names them. Geometry is unchanged."""
+def _assembly(label: str, children: list, color=None):
     from build123d import Compound
 
-    pairs = _placed_children(shape)
-    if pairs is None:
-        return _labelled_copy(shape, label)
-    named = []
-    for child, c in pairs:
-        match = _registered_match(session, c)
-        own = getattr(child, "label", "") or ""
-        if match and (not own or own.upper() == "COMPOUND"):
-            own = match[0]
-        color = getattr(child, "color", None) or (match and getattr(match[1], "color", None))
-        c = _name_children(session, c, own)
-        if color is not None:
-            c.color = color
-        named.append(c)
-    assembly = Compound(label=label, children=named)
-    if getattr(shape, "color", None) is not None:
-        assembly.color = shape.color
-    return assembly
+    if color is None and len(children) == 1:
+        color = shape_color(children[0])  # a lone part is written without its wrapper
+    return Compound(label=label, children=children, color=color)
 
 
 def _redundant_assemblies(session) -> list[str]:
@@ -135,23 +187,31 @@ def _resolve_shape(session, object_name: str):
     if object_name == "*":
         if not session.objects:
             raise ValueError("No named objects in session. Use show() to register shapes first.")
-        from build123d import Compound
-
         skipped = _redundant_assemblies(session)
-        children = [_labelled_copy(s, n) for n, s in session.objects.items() if n not in skipped]
-        return Compound(label="assembly", children=children)
+        namer = _PartNamer(session)
+        return _assembly(
+            "assembly",
+            [
+                namer.copy(s, n, s.wrapped, shape_color(s))
+                for n, s in session.objects.items()
+                if n not in skipped
+            ],
+        )
     if object_name:
         if object_name not in session.objects:
             raise ValueError(
                 f"Unknown object '{object_name}'. Registered: {list(session.objects.keys())}"
             )
-        return _name_children(session, session.objects[object_name], object_name)
+        shape = session.objects[object_name]
+        if not getattr(shape, "children", None):
+            return _labelled_copy(shape, object_name)
+        return _PartNamer(session).copy(shape, object_name)
     if session.current_shape is None:
         raise ValueError("No shape in session. Execute code to create geometry first.")
     shape = session.current_shape
     if not getattr(shape, "children", None):
         return shape
-    return _name_children(session, shape, getattr(shape, "label", "") or "")
+    return _PartNamer(session).copy(shape, getattr(shape, "label", "") or "")
 
 
 def _stl_write(shape, abs_path: str) -> None:
