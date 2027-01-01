@@ -42,11 +42,8 @@ def _entity_center(shape):
 def _axis_of(face):
     """The surface's axis of rotation, or None if it has none worth naming.
 
-    build123d 0.10 returns None from ``axis_of_rotation`` for a CONE while 0.11
-    answers it, and the server supports both. Falling back to the OCP adaptor
-    (the idiom the countersink recogniser already uses) keeps the descriptor the
-    same on either version — an agent should not get different fields depending
-    on which build123d is installed.
+    Falls back to the OCP adaptor (the idiom the countersink recogniser already
+    uses) when build123d's ``axis_of_rotation`` gives none.
 
     A sphere is excluded deliberately: every axis through its centre is an axis
     of rotation, so naming the parametrisation's +Z would be the same arbitrary

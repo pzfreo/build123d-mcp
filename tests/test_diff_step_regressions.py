@@ -18,13 +18,13 @@ def curved_case(case):
     if case == "rotated":
         old = Box(40, 30, 10) - Pos(6, 3, 0) * Cylinder(2, 12)
         return old, Rot(0, 0, 90) * old, (1, 1)
-    # A reoriented rectangular part exercises the ambiguous fillet match from
-    # the review. An axis-aligned resize has uniquely adapted fillets instead.
+    # A reoriented symmetric part: specify-pmi 0.6 pairs the resized fillets, so
+    # none is unclaimed, but the pairing is a choice (see the matching_tie test).
     box = Box(20, 30, 10)
     return (
         fillet(box.edges().filter_by(Axis.Z), 2),
         Rot(0, 0, 90) * fillet(box.edges().filter_by(Axis.Z), 3),
-        (0, 4),
+        (0, 0),
     )
 
 
@@ -77,7 +77,7 @@ def test_curved_faces_preserve_part4_accounting(case):
 
 
 def test_identical_content_counts_all_faces_independently_of_upstream(monkeypatch):
-    from specify_core import api
+    from specify_pmi import api
 
     original = api.diff
 
@@ -96,3 +96,18 @@ def test_identical_content_counts_all_faces_independently_of_upstream(monkeypatc
     assert report["planar_deltas_count"] == report["feature_boundary_changes_count"] == 0
     changes = report["unclaimed_face_changes"]
     assert changes["removed_count"] == changes["added_count"] == changes["modified_count"] == 0
+
+
+def test_an_arbitrary_match_on_a_symmetric_part_is_reported():
+    old, new, _ = curved_case("fillet_resize")
+    session = Session()
+    session.objects.update(old=old, new=new)
+    report = json.loads(diff_step(session, "old", "new"))
+    assert "one choice of several" in report["matching_tie"]
+
+
+def test_a_unique_match_reports_no_tie():
+    block = Box(40, 30, 10) - Pos(12, 8, 0) * Cylinder(2, 12)
+    session = Session()
+    session.objects.update(old=block, new=block - Pos(-9, 5, 0) * Cylinder(3, 12))
+    assert "matching_tie" not in json.loads(diff_step(session, "old", "new"))

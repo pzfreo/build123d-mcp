@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.0
+
+### Changed
+
+- `inspect_features` and `diff_step` use `specify-pmi` 0.6, the new name of `specify-core`.
+  Comparing plates with many holes is much faster (144 holes: about 70 s before, 9 s now);
+  smaller parts can take a few seconds longer. More curved changes are matched to a feature
+  instead of being listed as unclaimed faces.
+- `diff_step(render=True)` returns before and after pictures side by side.
+- `diff_step` reports `matching_tie` when a symmetric part fits more than one way. Such
+  features used to be listed as `ambiguous`; they are now paired, and the pairing is a choice.
+- `diff_step` no longer returns `problems`, or `pmi` fields other than `items`: specify
+  removed them.
+
+### Removed
+
+- Support for build123d 0.10. The minimum is now 0.11.
+
 ## v0.3.97
 
 ### Changed
