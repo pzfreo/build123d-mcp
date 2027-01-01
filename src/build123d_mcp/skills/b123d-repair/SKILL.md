@@ -39,8 +39,8 @@ successful repair hard to distinguish from accidental geometry surgery.
 ---
 
 > **build123d 0.15+** ships `nanocct` instead of `OCP`. Where an example below says
-> `from OCP.X import ...`, write `from nanocct.X import ...`; `version()` shows which
-> build123d you have.
+> `from OCP.X import ...`, write `from build123d_mcp.occt.X import ...`, which works on
+> every version.
 
 ## Step 0 — Diagnose before cutting
 

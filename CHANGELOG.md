@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.3
+
+### Added
+
+- `build123d_mcp.occt` can be imported inside `execute()` with the sandbox on, so the same
+  low-level Open CASCADE import works on every supported build123d. It reaches the same
+  modules as `OCP` and `nanocct`; those that can read or write files stay blocked.
+
 ## v0.4.2
 
 ### Added
@@ -19,7 +27,8 @@
 ### Fixed
 
 - `from build123d_mcp.occt.TopoDS import TopoDS` works on build123d 0.15, with both the
-  `TopoDS.Face` and `TopoDS.Face_s` spellings.
+  `TopoDS.Face` and `TopoDS.Face_s` spellings. Inside `execute()` this release allows the
+  import only with `--no-sandbox`; otherwise import `nanocct.TopoDS` directly.
 
 ## v0.4.1
 

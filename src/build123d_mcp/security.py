@@ -20,6 +20,8 @@ import importlib.util
 import types
 from typing import Any
 
+from build123d_mcp.occt import BINDING
+
 # ---------------------------------------------------------------------------
 # Configuration
 # ---------------------------------------------------------------------------
@@ -79,6 +81,9 @@ IMPORT_ALLOWLIST = frozenset(
 
 # Open CASCADE bindings: OCP (build123d <= 0.14) and nanocct (0.15+).
 OCCT_ROOTS = frozenset({"OCP", "nanocct"})
+# The version-independent spelling. Sandboxed code gets the same filtered view of the
+# binding as for OCCT_ROOTS, never this package: that would lead to server internals.
+_OCCT_ALIAS = "build123d_mcp.occt"
 
 # Sub-modules of either binding that are safe to import. These are purely
 # geometric — no filesystem, no OS, no network access.
@@ -188,6 +193,13 @@ def _occt_allowed(dotted_name: str) -> bool:
     """Is this Open CASCADE module (or the bare binding root) importable?"""
     parts = dotted_name.split(".")
     return len(parts) == 1 or parts[1] in OCCT_ALLOWLIST
+
+
+def _resolve_occt_alias(dotted_name: str) -> str:
+    """``build123d_mcp.occt.X`` as ``<binding>.X``; any other name unchanged."""
+    if dotted_name == _OCCT_ALIAS or dotted_name.startswith(f"{_OCCT_ALIAS}."):
+        return BINDING + dotted_name[len(_OCCT_ALIAS) :]
+    return dotted_name
 
 
 def _occt_blocked_message(name: str) -> str:
@@ -441,9 +453,10 @@ def check_ast(code: str) -> None:
         elif isinstance(node, ast.ImportFrom):
             if not ALLOW_ALL_IMPORTS and node.module:
                 _check_module(node.module)
-                if node.module in OCCT_ROOTS:  # `from OCP import OSD`
+                module = _resolve_occt_alias(node.module)
+                if module in OCCT_ROOTS:  # `from OCP import OSD`
                     for alias in node.names:
-                        _check_module(f"{node.module}.{alias.name}")
+                        _check_module(f"{module}.{alias.name}")
         elif isinstance(node, ast.Call):
             if isinstance(node.func, ast.Name) and node.func.id in _BLOCKED_CALL_NAMES:
                 raise ValueError(f"Call to '{node.func.id}' is not allowed.")
@@ -458,6 +471,7 @@ def check_ast(code: str) -> None:
 
 
 def _check_module(dotted_name: str) -> None:
+    dotted_name = _resolve_occt_alias(dotted_name)
     parts = dotted_name.split(".")
     root = parts[0]
     if root in OCCT_ROOTS:
@@ -511,6 +525,18 @@ def make_restricted_builtins() -> dict[str, Any]:
         return safe
 
     def _safe_import(name: str, *args: Any, **kwargs: Any) -> Any:
+        binding_name = _resolve_occt_alias(name)
+        if binding_name != name:
+            _original_import(f"{_OCCT_ALIAS}.TopoDS")  # adds TopoDS.TopoDS on nanocct
+            view = _safe_import(binding_name, *args, **kwargs)
+            fromlist = args[2] if len(args) > 2 else kwargs.get("fromlist")
+            if fromlist:
+                return view
+            # ``import build123d_mcp.occt.gp`` binds the top package: hand out a
+            # stand-in that holds only ``occt``.
+            package = types.ModuleType("build123d_mcp (sandboxed)")
+            package.__dict__["occt"] = view
+            return package
         parts = name.split(".")
         root = parts[0]
         if root in OCCT_ROOTS:
